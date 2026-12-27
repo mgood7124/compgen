@@ -1,0 +1,7 @@
+{
+  "name": "MiniC",
+  "version": 1,
+  "function_return_type": "int",
+  "entry_function": "main",
+  "return_keyword": "return"
+}
