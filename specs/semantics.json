@@ -1,0 +1,6 @@
+{
+  "evaluation_order": "left-to-right",
+  "statement_order": "source-order",
+  "integer_model": "signed-32-bit",
+  "side_effect_reordering": false
+}
