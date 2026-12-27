@@ -7,7 +7,7 @@ JSON_LIBS := $(shell pkg-config --libs json-c 2>/dev/null)
 BUILD := build
 
 clean:
-\trm -rf $(BUILD)
+	rm -rf $(BUILD)
 
 .PHONY: all clean test test-android test-termux
 all: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android $(BUILD)/cg-termux
