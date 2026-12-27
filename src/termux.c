@@ -1,0 +1,142 @@
+#define _POSIX_C_SOURCE 200809L
+#include <errno.h>
+#include <stdint.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <sys/types.h>
+#include <sys/wait.h>
+#include <unistd.h>
+#include <json-c/json.h>
+
+static void usage(void) {
+    puts("Usage: cg-termux --source FILE --assembly FILE [--cdir FILE] [--link --output ELF] [--link-arg ARG ...]");
+    puts("Linking uses $CC (default: clang) from the current Termux environment.");
+}
+static char *read_file(const char *path) {
+    FILE *f = fopen(path, "rb");
+    if (!f) { perror(path); return NULL; }
+    if (fseek(f, 0, SEEK_END) != 0) { fclose(f); return NULL; }
+    long n = ftell(f);
+    if (n < 0 || fseek(f, 0, SEEK_SET) != 0) { fclose(f); return NULL; }
+    char *p = malloc((size_t)n + 1);
+    if (!p) { fclose(f); return NULL; }
+    size_t got = fread(p, 1, (size_t)n, f);
+    fclose(f);
+    if (got != (size_t)n) { free(p); return NULL; }
+    p[n] = '\0';
+    return p;
+}
+static void skip_space(const char **p) {
+    while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
+}
+static int token(const char **p, const char *word) {
+    size_t n = strlen(word);
+    if (strncmp(*p, word, n) != 0) return 0;
+    *p += n;
+    return 1;
+}
+static int parse_return(const char *src, uint32_t *value) {
+    const char *p = src;
+    skip_space(&p);
+    if (!token(&p, "int")) return -1;
+    if (!(*p == ' ' || *p == '\t' || *p == '\n')) return -1;
+    skip_space(&p);
+    if (!token(&p, "main")) return -1;
+    skip_space(&p);
+    if (!token(&p, "(void)")) return -1;
+    skip_space(&p);
+    if (*p++ != '{') return -1;
+    skip_space(&p);
+    if (!token(&p, "return")) return -1;
+    if (!(*p == ' ' || *p == '\t')) return -1;
+    skip_space(&p);
+    errno = 0;
+    char *end = NULL;
+    long long v = strtoll(p, &end, 0);
+    if (errno || end == p || v < INT32_MIN || v > INT32_MAX) return -1;
+    p = end; skip_space(&p);
+    if (*p++ != ';') return -1;
+    skip_space(&p);
+    if (*p++ != '}') return -1;
+    skip_space(&p);
+    if (*p != '\0') return -1;
+    *value = (uint32_t)(int32_t)v;
+    return 0;
+}
+static int emit_cdir(const char *path, const char *source, uint32_t value) {
+    struct json_object *root = json_object_new_object();
+    struct json_object *project = json_object_new_object();
+    struct json_object *target = json_object_new_object();
+    struct json_object *defs = json_object_new_array();
+    struct json_object *def = json_object_new_object();
+    struct json_object *attrs = json_object_new_object();
+    struct json_object *origin = json_object_new_object();
+    if (!root || !project || !target || !defs || !def || !attrs || !origin) return -1;
+    json_object_object_add(root, "schema_version", json_object_new_int(1));
+    json_object_object_add(project, "name", json_object_new_string("compgen-termux-aarch64"));
+    json_object_object_add(project, "language", json_object_new_string("minic"));
+    json_object_object_add(root, "project", project);
+    json_object_object_add(target, "os", json_object_new_string("termux"));
+    json_object_object_add(target, "architecture", json_object_new_string("aarch64"));
+    json_object_object_add(target, "endianness", json_object_new_string("little"));
+    json_object_object_add(target, "object_format", json_object_new_string("elf64"));
+    json_object_object_add(target, "abi", json_object_new_string("AAPCS64_Linux"));
+    json_object_object_add(target, "minimum_api", json_object_new_int(28));
+    json_object_object_add(root, "target", target);
+    json_object_object_add(def, "id", json_object_new_string("function.main"));
+    json_object_object_add(def, "kind", json_object_new_string("function_definition"));
+    json_object_object_add(attrs, "name", json_object_new_string("main"));
+    json_object_object_add(attrs, "return_type", json_object_new_string("int"));
+    json_object_object_add(attrs, "return_value", json_object_new_int64((int32_t)value));
+    json_object_object_add(attrs, "optimization", json_object_new_string("none"));
+    json_object_object_add(def, "attributes", attrs);
+    json_object_object_add(origin, "file", json_object_new_string(source));
+    json_object_object_add(origin, "line", json_object_new_int(1));
+    json_object_object_add(origin, "column", json_object_new_int(1));
+    json_object_object_add(def, "origin", origin);
+    json_object_array_add(defs, def);
+    json_object_object_add(root, "definitions", defs);
+    FILE *f = fopen(path, "w");
+    if (!f) { perror(path); json_object_put(root); return -1; }
+    fputs(json_object_to_json_string_ext(root, JSON_C_TO_STRING_PRETTY), f);
+    fputc('\n', f);
+    int failed = ferror(f);
+    if (fclose(f) != 0) failed = 1;
+    json_object_put(root);
+    return failed ? -1 : 0;
+}
+static int emit(const char *path, uint32_t v) {
+    FILE *f = fopen(path, "w");
+    if (!f) { perror(path); return -1; }
+    unsigned lo = v & 0xffffu, hi = (v >> 16) & 0xffffu;
+    fprintf(f, "// Generated by CompGen; Termux AArch64; no optimization.\n"
+               ".text\n.p2align 2\n.global main\n.type main, %%function\n"
+               "main:\n    movz w0, #%u\n", lo);
+    if (hi) fprintf(f, "    movk w0, #%u, lsl #16\n", hi);
+    fprintf(f, "    ret\n.size main, .-main\n.section .note.GNU-stack,\"\",%%progbits\n");
+    return fclose(f);
+}
+static int link_elf(const char *compiler, const char *assembly, const char *output,
+                    char **extra, int extra_count) {
+    int count = 7 + extra_count;
+    char **args = calloc((size_t)count + 1, sizeof(*args));
+    if (!args) return -1;
+    int n = 0;
+    args[n++] = (char *)compiler;
+    args[n++] = "-fPIE";
+    args[n++] = "-pie";
+    args[n++] = (char *)assembly;
+    args[n++] = "-o";
+    args[n++] = (char *)output;
+    for (int i = 0; i < extra_count; ++i) args[n++] = extra[i];
+    args[n] = NULL;
+    pid_t pid = fork();
+    if (pid < 0) { perror("fork"); free(args); return -1; }
+    if (pid == 0) { execvp(compiler, args); perror(compiler); _exit(127); }
+    int status;
+    if (waitpid(pid, &status, 0) < 0) { perror("waitpid"); free(args); return -1; }
+    free(args);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : -1;
+}
+
