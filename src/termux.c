@@ -175,6 +175,7 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
 
 static int emit_object(const char *path, uint32_t value) {
     uint32_t words[3];
+    const uint32_t rd = 0u;
     size_t count = 0;
     uint32_t lo = value & 0xffffu, hi = (value >> 16) & 0xffffu;
     words[count++] = CG_A64_MOVZ_W(rd, lo);
