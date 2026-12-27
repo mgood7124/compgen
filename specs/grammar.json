@@ -1,0 +1,6 @@
+{
+  "function": "return-type identifier '(' ')' '{' return-statement '}'",
+  "return_statement": "'return' integer-literal ';'",
+  "expressions": ["integer-literal"],
+  "comments": false
+}
