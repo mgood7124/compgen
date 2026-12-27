@@ -125,28 +125,63 @@ static void put32le(unsigned char *p, uint32_t v) {
     p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8);
     p[2] = (unsigned char)(v >> 16); p[3] = (unsigned char)(v >> 24);
 }
-static int emit_words_object(const char *path, const uint32_t *words, size_t word_count) {
-    if (!word_count || word_count > 65536u) return -1;
+typedef struct {
+    uint32_t offset;
+    const char *symbol;
+    uint32_t type;
+} A64Relocation;
+
+static int emit_words_object(const char *path, const uint32_t *words, size_t word_count,
+                             const A64Relocation *relocs, size_t reloc_count) {
+    if (!word_count || word_count > 65536u || reloc_count > 4096u) return -1;
     size_t code_size = word_count * 4u;
     unsigned char *code = calloc(code_size, 1);
     if (!code) return -1;
     for (size_t i = 0; i < word_count; ++i) put32le(code + i * 4u, words[i]);
-    static const char strings[] = "\0main\0";
-    static const char shstrings[] = "\0.text\0.symtab\0.strtab\0.shstrtab\0";
+
+    size_t str_size = sizeof("\\0main\\0");
+    for (size_t i = 0; i < reloc_count; ++i) {
+        if (!relocs[i].symbol || !*relocs[i].symbol ||
+            relocs[i].offset + 4u > code_size ||
+            relocs[i].type != R_AARCH64_CALL26) { free(code); return -1; }
+        str_size += strlen(relocs[i].symbol) + 1u;
+    }
+    char *strings = calloc(str_size, 1);
+    if (!strings) { free(code); return -1; }
+    memcpy(strings, "\\0main\\0", sizeof("\\0main\\0"));
+    size_t str_cursor = sizeof("\\0main\\0");
+    size_t sym_count = 2u + reloc_count;
+    size_t sym_size = sym_count * sizeof(Elf64_Sym);
+    size_t rela_size = reloc_count * sizeof(Elf64_Rela);
+    static const char shstrings[] = "\\0.text\\0.rela.text\\0.symtab\\0.strtab\\0.shstrtab\\0";
     const size_t text_off = sizeof(Elf64_Ehdr);
-    const size_t sym_off = (text_off + code_size + 7u) & ~(size_t)7u;
-    const size_t str_off = sym_off + 2u * sizeof(Elf64_Sym);
-    const size_t shstr_off = str_off + sizeof(strings);
+    const size_t rela_off = (text_off + code_size + 7u) & ~(size_t)7u;
+    const size_t sym_off = (rela_off + rela_size + 7u) & ~(size_t)7u;
+    const size_t str_off = sym_off + sym_size;
+    const size_t shstr_off = str_off + str_size;
     const size_t shoff = (shstr_off + sizeof(shstrings) + 7u) & ~(size_t)7u;
-    const size_t total = shoff + 5u * sizeof(Elf64_Shdr);
+    const size_t total = shoff + 6u * sizeof(Elf64_Shdr);
     unsigned char *image = calloc(total, 1);
-    if (!image) { free(code); return -1; }
+    if (!image) { free(strings); free(code); return -1; }
     memcpy(image + text_off, code, code_size);
     Elf64_Sym *syms = (Elf64_Sym *)(void *)(image + sym_off);
     syms[1].st_name = 1; syms[1].st_info = ELF64_ST_INFO(STB_GLOBAL, STT_FUNC);
     syms[1].st_other = STV_DEFAULT; syms[1].st_shndx = 1;
     syms[1].st_value = 0; syms[1].st_size = code_size;
-    memcpy(image + str_off, strings, sizeof(strings));
+    Elf64_Rela *rela = (Elf64_Rela *)(void *)(image + rela_off);
+    for (size_t i = 0; i < reloc_count; ++i) {
+        size_t sym_index = 2u + i;
+        size_t name_len = strlen(relocs[i].symbol) + 1u;
+        syms[sym_index].st_name = (Elf64_Word)str_cursor;
+        syms[sym_index].st_info = ELF64_ST_INFO(STB_GLOBAL, STT_NOTYPE);
+        syms[sym_index].st_shndx = SHN_UNDEF;
+        memcpy(strings + str_cursor, relocs[i].symbol, name_len);
+        str_cursor += name_len;
+        rela[i].r_offset = relocs[i].offset;
+        rela[i].r_info = ELF64_R_INFO(sym_index, relocs[i].type);
+        rela[i].r_addend = 0;
+    }
+    memcpy(image + str_off, strings, str_size);
     memcpy(image + shstr_off, shstrings, sizeof(shstrings));
     Elf64_Ehdr *eh = (Elf64_Ehdr *)(void *)image;
     memcpy(eh->e_ident, ELFMAG, SELFMAG);
@@ -154,23 +189,27 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     eh->e_ident[EI_VERSION] = EV_CURRENT; eh->e_ident[EI_OSABI] = ELFOSABI_NONE;
     eh->e_type = ET_REL; eh->e_machine = EM_AARCH64; eh->e_version = EV_CURRENT;
     eh->e_ehsize = sizeof(*eh); eh->e_shoff = shoff;
-    eh->e_shentsize = sizeof(Elf64_Shdr); eh->e_shnum = 5; eh->e_shstrndx = 4;
+    eh->e_shentsize = sizeof(Elf64_Shdr); eh->e_shnum = 6; eh->e_shstrndx = 5;
     Elf64_Shdr *sh = (Elf64_Shdr *)(void *)(image + shoff);
     sh[1].sh_name = 1; sh[1].sh_type = SHT_PROGBITS;
     sh[1].sh_flags = SHF_ALLOC | SHF_EXECINSTR; sh[1].sh_offset = text_off;
     sh[1].sh_size = code_size; sh[1].sh_addralign = 4;
-    sh[2].sh_name = 7; sh[2].sh_type = SHT_SYMTAB; sh[2].sh_offset = sym_off;
-    sh[2].sh_size = 2u * sizeof(Elf64_Sym); sh[2].sh_link = 3; sh[2].sh_info = 1;
-    sh[2].sh_addralign = 8; sh[2].sh_entsize = sizeof(Elf64_Sym);
-    sh[3].sh_name = 15; sh[3].sh_type = SHT_STRTAB;
-    sh[3].sh_offset = str_off; sh[3].sh_size = sizeof(strings); sh[3].sh_addralign = 1;
-    sh[4].sh_name = 23; sh[4].sh_type = SHT_STRTAB;
-    sh[4].sh_offset = shstr_off; sh[4].sh_size = sizeof(shstrings); sh[4].sh_addralign = 1;
-    FILE *f = fopen(path, "wb");
-    if (!f) { perror(path); free(image); free(code); return -1; }
-    int failed = fwrite(image, 1, total, f) != total;
-    if (fclose(f) != 0) failed = 1;
-    free(image); return failed ? -1 : 0;
+    sh[2].sh_name = 7; sh[2].sh_type = SHT_RELA; sh[2].sh_offset = rela_off;
+    sh[2].sh_size = rela_size; sh[2].sh_link = 3; sh[2].sh_info = 1;
+    sh[2].sh_addralign = 8; sh[2].sh_entsize = sizeof(Elf64_Rela);
+    sh[3].sh_name = 18; sh[3].sh_type = SHT_SYMTAB; sh[3].sh_offset = sym_off;
+    sh[3].sh_size = sym_size; sh[3].sh_link = 4; sh[3].sh_info = 1;
+    sh[3].sh_addralign = 8; sh[3].sh_entsize = sizeof(Elf64_Sym);
+    sh[4].sh_name = 26; sh[4].sh_type = SHT_STRTAB;
+    sh[4].sh_offset = str_off; sh[4].sh_size = str_size; sh[4].sh_addralign = 1;
+    sh[5].sh_name = 34; sh[5].sh_type = SHT_STRTAB;
+    sh[5].sh_offset = shstr_off; sh[5].sh_size = sizeof(shstrings); sh[5].sh_addralign = 1;
+    FILE *out = fopen(path, "wb");
+    if (!out) { perror(path); free(image); free(strings); free(code); return -1; }
+    int failed = fwrite(image, 1, total, out) != total;
+    if (fclose(out) != 0) failed = 1;
+    free(image); free(strings); free(code);
+    return failed ? -1 : 0;
 }
 
 static int emit_object(const char *path, uint32_t value) {
@@ -181,13 +220,13 @@ static int emit_object(const char *path, uint32_t value) {
     words[count++] = CG_A64_MOVZ_W(lo, rd);
     if (hi) words[count++] = CG_A64_MOVK_W(1u, hi, rd);
     words[count++] = CG_A64_RET(30u);
-    return emit_words_object(path, words, count);
+    return emit_words_object(path, words, count, NULL, 0);
 }
 
 static int assemble_file(const char *assembly, const char *object) {
     char *src = read_file(assembly);
     if (!src) return -1;
-    uint32_t words[65536]; size_t count = 0;
+    uint32_t words[65536]; size_t count = 0;\n    A64Relocation relocs[4096]; size_t reloc_count = 0;
     char *save = NULL;
     for (char *line = strtok_r(src, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         while (*line == ' ' || *line == '\t' || *line == '\r') ++line;
@@ -215,7 +254,7 @@ static int assemble_file(const char *assembly, const char *object) {
     }
     free(src);
     if (!count) return -1;
-    return emit_words_object(object, words, count);
+    int result = emit_words_object(object, words, count, relocs, reloc_count);\n    for (size_t i = 0; i < reloc_count; ++i) free((void *)relocs[i].symbol);\n    return result;
 }
 
 static int link_elf(const char *compiler, const char *assembly, const char *output,
