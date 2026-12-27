@@ -14,6 +14,7 @@
 static void usage(void) {
     puts("Usage: cg-termux --source FILE --assembly FILE [--object FILE] [--cdir FILE] [--link --output ELF] [--link-arg ARG ...]");
     puts("  or: cg-termux --assemble FILE --object FILE");
+    puts("  or: cg-termux --link-objects --input-object FILE... --output ELF [--link-arg ARG ...]");
     puts("The native assembler accepts the initial MOVZ/MOVK/RET A64 subset.");
     puts("Linking uses $CC (default: clang) from the current Termux environment.");
 }
@@ -299,15 +300,45 @@ static int link_elf(const char *compiler, const char *assembly, const char *outp
 }
 
 
+static int link_object_files(const char *compiler, char **objects, int object_count,
+                             const char *output, char **extra, int extra_count) {
+    if (object_count < 1 || !output) return -1;
+    int count = 5 + object_count + extra_count;
+    char **args = calloc((size_t)count + 1u, sizeof(*args));
+    if (!args) return -1;
+    int n = 0;
+    args[n++] = (char *)compiler;
+    args[n++] = "-fPIE";
+    args[n++] = "-pie";
+    for (int i = 0; i < object_count; ++i) args[n++] = objects[i];
+    args[n++] = "-o";
+    args[n++] = (char *)output;
+    for (int i = 0; i < extra_count; ++i) args[n++] = extra[i];
+    args[n] = NULL;
+    pid_t pid = fork();
+    if (pid < 0) { perror("fork"); free(args); return -1; }
+    if (pid == 0) { execvp(compiler, args); perror(compiler); _exit(127); }
+    int status;
+    if (waitpid(pid, &status, 0) < 0) { perror("waitpid"); free(args); return -1; }
+    free(args);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : -1;
+}
+
 int main(int argc, char **argv) {
     const char *source = NULL, *assembly = NULL, *compiler = getenv("CC");
     const char *output = NULL, *cdir = NULL, *object = NULL, *assemble = NULL;
     char *link_args[128];
-    int link_argc = 0, link = 0;
+    char *input_objects[128];
+    int link_argc = 0, link = 0, link_objects = 0, input_object_count = 0;
     if (!compiler || !*compiler) compiler = "clang";
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { usage(); return 0; }
         if (!strcmp(argv[i], "--link")) { link = 1; continue; }
+        if (!strcmp(argv[i], "--link-objects")) { link_objects = 1; continue; }
+        if (!strcmp(argv[i], "--input-object") && i + 1 < argc) {
+            if (input_object_count == 128) return 2;
+            input_objects[input_object_count++] = argv[++i]; continue;
+        }
         if (!strcmp(argv[i], "--link-arg") && i + 1 < argc) {
             if (link_argc == 128) return 2;
             link_args[link_argc++] = argv[++i]; continue;
@@ -325,8 +356,16 @@ int main(int argc, char **argv) {
         } else { fprintf(stderr, "cg-termux: invalid argument %s\\n", argv[i]); return 2; }
     }
     if (assemble) {
-        if (!object || source || assembly || link) { usage(); return 2; }
+        if (!object || source || assembly || link || link_objects) { usage(); return 2; }
         return assemble_file(assemble, object) ? 1 : 0;
+    }
+    if (link_objects) {
+        if (!input_object_count || !output || source || assembly || link || object || cdir) { usage(); return 2; }
+        if (link_object_files(compiler, input_objects, input_object_count, output, link_args, link_argc)) {
+            fprintf(stderr, "cg-termux: native object link failed\\n"); return 1;
+        }
+        printf("linked native Termux executable from %d ELF object(s): %s\\n", input_object_count, output);
+        return 0;
     }
     if (!source || !assembly || (link && !output)) { usage(); return 2; }
     char *text = read_file(source);
