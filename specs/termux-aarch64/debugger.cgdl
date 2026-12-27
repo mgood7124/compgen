@@ -1,0 +1,41 @@
+debugger CompGen_Termux_AArch64 {
+    transport: native_ptrace;
+    operating_system: linux_android_kernel;
+
+    process_control {
+        launch: required;
+        attach: required;
+        continue: required;
+        single_step: required;
+        interrupt: required;
+        detach: required;
+    }
+
+    registers {
+        general: [x0..x30, sp, pc, pstate];
+        vector: [v0..v31];
+        register_width: 64;
+    }
+
+    breakpoints {
+        software: required;
+        hardware: optional;
+    }
+
+    memory {
+        read: required;
+        write: required;
+    }
+
+    symbols {
+        format: dwarf;
+        line_tables: required;
+        unwind_information: planned;
+    }
+
+    platform_constraints {
+        respect_ptrace_permissions: true;
+        selinux_may_restrict_attach: true;
+        do_not_require_lldb_server: true;
+    }
+}
