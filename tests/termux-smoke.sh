@@ -59,6 +59,31 @@ if readelf -r build/termux-local-branch.o | grep -q 'R_AARCH64_CALL26'; then
   exit 1
 fi
 readelf -x .text build/termux-local-branch.o | grep -q '02000094'
+# Merge two objects and resolve an external call against a definition in the second.
+cat > build/termux-caller.S <<'EOF'
+.text
+.global main
+.type main, %function
+main:
+    bl helper
+    ret
+EOF
+cat > build/termux-callee.S <<'EOF'
+.text
+.global helper
+.type helper, %function
+helper:
+    ret
+EOF
+build/cg-termux --assemble build/termux-caller.S --object build/termux-caller.o
+build/cg-termux --assemble build/termux-callee.S --object build/termux-callee.o
+build/cg-ld-merge --merge build/termux-merged.o build/termux-caller.o build/termux-callee.o
+if readelf -r build/termux-merged.o | grep -q 'R_AARCH64_CALL26'; then
+  echo 'cross-object call unexpectedly retained a relocation' >&2
+  exit 1
+fi
+readelf -s build/termux-merged.o | grep -q ' helper'
+readelf -x .text build/termux-merged.o | grep -q '02000094'
 printf '.text\\nmain:\\n    unsupported w0\\n' > build/termux-invalid.S
 if build/cg-termux --assemble build/termux-invalid.S --object build/termux-invalid.o; then
   echo 'assembler accepted an unsupported instruction' >&2
