@@ -139,7 +139,7 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     if (!code) return -1;
     for (size_t i = 0; i < word_count; ++i) put32le(code + i * 4u, words[i]);
 
-    size_t str_size = sizeof("\\0main\\0");
+    size_t str_size = sizeof("\0main\0");
     for (size_t i = 0; i < reloc_count; ++i) {
         if (!relocs[i].symbol || !*relocs[i].symbol ||
             relocs[i].offset + 4u > code_size ||
@@ -148,12 +148,12 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     }
     char *strings = calloc(str_size, 1);
     if (!strings) { free(code); return -1; }
-    memcpy(strings, "\\0main\\0", sizeof("\\0main\\0"));
-    size_t str_cursor = sizeof("\\0main\\0");
+    memcpy(strings, "\0main\0", sizeof("\0main\0"));
+    size_t str_cursor = sizeof("\0main\0");
     size_t sym_count = 2u + reloc_count;
     size_t sym_size = sym_count * sizeof(Elf64_Sym);
     size_t rela_size = reloc_count * sizeof(Elf64_Rela);
-    static const char shstrings[] = "\\0.text\\0.rela.text\\0.symtab\\0.strtab\\0.shstrtab\\0";
+    static const char shstrings[] = "\0.text\0.rela.text\0.symtab\0.strtab\0.shstrtab\0";
     const size_t text_off = sizeof(Elf64_Ehdr);
     const size_t rela_off = (text_off + code_size + 7u) & ~(size_t)7u;
     const size_t sym_off = (rela_off + rela_size + 7u) & ~(size_t)7u;
