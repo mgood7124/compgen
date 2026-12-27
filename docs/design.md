@@ -2,84 +2,67 @@
 
 ## 1. Authoring formats
 
-Use the format that fits the information:
-
 | Content | Authoring format | Reason |
 |---|---|---|
-| Project, target selection, API level, tool paths | TOML | Compact configuration with comments |
+| Project, target selection, system paths and tool bootstrap | TOML | Compact configuration with comments |
 | Lexical and syntactic grammar | EBNF | Grammar should read as grammar |
-| Types, conversions, semantic rules, IR operations, registers, instructions, relocations, ABI and debugger rules | CGDL | Typed declarative domain language |
+| Types, conversions, semantic rules, IR operations, registers, instructions, relocations, ELF, ABI, linker and debugger rules | CGDL | Typed declarative domain language |
 | Canonical interchange, cache and tool boundaries | JSON | Broad ecosystem support and easy machine processing |
 
-JSON is not the authoring format and should not become a second hand-maintained source of truth.
+JSON is serialization, not a second hand-maintained source of truth.
 
-## 2. Compilation of definitions
+## 2. Definition compilation
 
 ```text
 TOML + EBNF + CGDL
-        |
-        v
-format-specific parsers
-        |
-        v
-typed declarations + source locations
-        |
-        v
-name resolution / imports / validation
-        |
-        v
-CompGen Definition IR (CDIR)
-        |
-        +----> deterministic JSON serialization
-        |
-        v
-generic compiler/tool generators
-        |
-        v
-Android AArch64 toolchain artifacts
+        -> format parsers
+        -> typed declarations + source locations
+        -> name resolution / imports / validation
+        -> CompGen Definition IR (CDIR)
+        -> deterministic JSON serialization
+        -> generic compiler and tool generators
+        -> native Termux toolchain
 ```
 
-CDIR must be independent of the spelling and syntax of the source definition files. Every node has a stable kind, typed fields, source origin and schema version. References are resolved before generation. Invalid or unsupported constructs fail before code generation.
+CDIR is independent of source definition syntax. Nodes have stable kinds, typed fields, source origins and schema versions. References are resolved before generation.
 
-## 3. Android AArch64 baseline
+## 3. Primary target: Termux AArch64
 
-Initial target contract:
+- Execution environment: Termux userspace on Android AArch64.
+- Architecture: AArch64 / ARMv8-A baseline, little endian.
+- Object format: ELF64.
+- ABI: the AArch64 Linux userspace ABI as provided by the installed Termux environment.
+- Output: native Termux executables and shared objects.
+- Build host: the same Termux environment; no cross compilation is implied.
+- System interface: use installed Termux headers, CRT/startup objects, libc, dynamic loader and shared libraries.
 
-- OS: Android.
-- Architecture: AArch64 / ARMv8-A baseline.
-- Object format: ELF64 little-endian.
-- ABI: AAPCS64 with Android-specific platform constraints.
-- Binary: position-independent executable (PIE).
-- Minimum API level: configured by the target profile, never inferred.
-- Bootstrap: Android NDK LLVM toolchain; pin the NDK revision for reproducible builds.
-- Execution: Android ARM64 emulator or physical device.
+Do not use Android NDK sysroots, NDK clang wrappers, Android API-level targeting or NDK linker paths for this target. Do not generate libc, a dynamic loader, or a replacement system runtime. The generated linker must understand the platform's ELF interpreter and dynamic-linking conventions and consume installed system objects and libraries. Resolve paths through environment/configuration (for example `PREFIX`, `CC`, `CFLAGS`, `LDFLAGS`, and pkg-config), not a hardcoded Termux prefix.
 
-The NDK is initially a bootstrap dependency, not the compiler's specification. CompGen must own the semantics, lowering, instruction selection and object/relocation model for the supported subset. External tools may temporarily assemble/link generated output while equivalent generated components are developed.
+## 4. Generated toolchain versus system dependencies
 
-## 4. First language: MiniC
+CompGen's intended generated outputs include:
+- compiler front end, typed IR and deterministic non-optimizing code generator;
+- assembler and ELF relocatable-object writer;
+- linker and relocation/symbol resolution for the supported ELF subset;
+- archive, symbol and object-inspection tools;
+- debugger and target/process-control backend.
 
-MiniC is a strict, documented subset of C, not a claim of ISO C conformance. The initial grammar is in `specs/android-aarch64/language.ebnf`. Unsupported syntax must be rejected with file/line/column diagnostics.
+These are generated from declarative definitions. During bootstrap, installed Termux tools may be used to compile CompGen itself and to validate generated artifacts. They are not the final implementation of CompGen's generated assembler/linker/debugger. The generated linker still links against existing system libraries; generating a linker does not mean generating libc.
 
-The first end-to-end test is a freestanding or minimal-runtime `int main(void) { return 7; }` Android executable. The exact startup and process-exit path must be defined by the selected Android runtime profile; do not assume that returning from a C entry point is itself a valid ELF entry sequence.
+A staged bootstrap is expected: build the generator with the installed C compiler, generate the first tool versions, then use generated tools to rebuild themselves where practical. The bootstrap must be documented and reproducible.
 
-## 5. Non-optimizing contract
+## 5. First language: MiniC
 
-The compiler may perform only transformations required for correct lowering and ABI compliance. It must not perform constant folding, common-subexpression elimination, dead-code elimination, inlining, loop transformations, instruction scheduling or register-allocation heuristics intended to improve performance. A simple deterministic register/stack assignment strategy is acceptable. Semantic evaluation order and observable side effects must be preserved.
+MiniC is a documented subset of C, not a claim of ISO C conformance. Unsupported syntax must be rejected with file/line/column diagnostics. The first useful subset should include scalar declarations, expressions, function definitions/calls, return, conditionals, loops, pointers and arrays in staged increments.
 
-## 6. Debugger boundary
+## 6. Non-optimizing contract
 
-Android debugging is not equivalent to Linux host ptrace. The first usable integration should speak the LLDB remote protocol to Android `lldb-server` on a device/emulator. The debugger specification declares register sets, target byte order, breakpoint mechanism, memory access and transport. The debugger core should be host-independent; device transport and OS process-control are target backends.
+Only transformations required for correct lowering and ABI compliance are allowed. No constant folding, common-subexpression elimination, dead-code elimination, inlining, loop transformations, instruction scheduling or performance-driven register allocation. A simple deterministic register/stack assignment strategy is acceptable. Preserve observable side effects and specified evaluation order.
 
-## 7. JSON serialization contract
+## 7. Native debugger
 
-The CDIR JSON schema is versioned. Serialization requirements:
+The debugger is for processes running in the Termux environment. Its core should be generated from target register, breakpoint, memory and unwind definitions. Use the OS process-control interfaces available to Termux, subject to Android kernel, SELinux and ptrace restrictions. LLDB may be used as a reference/compatibility oracle during development, but the generated debugger is the intended deliverable, not an LLDB wrapper.
 
-- Stable field names and enum spellings.
-- Deterministic ordering for arrays whose order is semantically meaningful; sorted keys for maps.
-- Explicit integer widths and signedness.
-- Explicit target triple/profile and API level.
-- No executable code, shell fragments or embedded C snippets in declarative specs.
-- Unknown required schema versions fail closed; unknown optional extension fields may be retained.
-- Round-trip tests: authoring files -> CDIR -> JSON -> CDIR must preserve semantic equality.
+## 8. JSON serialization
 
-The initial schema draft is `specs/serialization/cdir.schema.json`.
+CDIR JSON must have stable field names and enum spellings, explicit integer widths/signedness, target profile identity, deterministic ordering and a schema version. Round-trip tests must prove authoring files -> CDIR -> JSON -> CDIR semantic equality. Unknown required schema versions fail closed.
