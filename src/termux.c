@@ -229,11 +229,216 @@ static int assemble_file(const char *assembly, const char *object) {
     if (!src) return -1;
     uint32_t words[65536]; size_t count = 0;
     A64Relocation relocs[4096]; size_t reloc_count = 0;
+    struct { char *name; uint32_t offset; } labels[4096]; size_t label_count = 0;
     char *save = NULL;
     for (char *line = strtok_r(src, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         while (*line == ' ' || *line == '\t' || *line == '\r') ++line;
+        size_t line_len = strlen(line);
+        while (line_len && (line[line_len - 1] == ' ' || line[line_len - 1] == '\t' || line[line_len - 1] == '\r')) line[--line_len] = '\0';
         if (!*line || *line == '.' || *line == '/' || *line == '#') continue;
-        if (line[strlen(line)-1] == ':') continue;
+        if (line_len && line[line_len - 1] == ':') {
+            line[line_len - 1] = '\0';
+            if (!*line || label_count == 4096u) { free(src); return -1; }
+            for (const char *p = line; *p; ++p) {
+                if (!( (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
+                       (*p >= '0' && *p <= '9') || *p == '_' || *p == '.' || *p == '
+        char mnemonic[16] = {0}, reg[256] = {0}, imm[32] = {0}, shift[32] = {0};
+        int fields = sscanf(line, "%15s %255[^,], %31[^,], %31s", mnemonic, reg, imm, shift);
+        uint32_t word = 0;
+        if (!strcmp(mnemonic, "bl") && fields == 2) {
+            char *symbol = strdup(reg);
+            size_t len = strlen(symbol ? symbol : "");
+            while (len && (symbol[len - 1] == ' ' || symbol[len - 1] == '\t' || symbol[len - 1] == '\r')) symbol[--len] = '\0';
+            if (!symbol || !len || reloc_count == 4096u) {
+                free(symbol);
+                for (size_t j = 0; j < reloc_count; ++j) free((void *)relocs[j].symbol);
+                free(src);
+                return -1;
+            }
+            relocs[reloc_count].offset = (uint32_t)(count * 4u);
+            relocs[reloc_count].symbol = symbol;
+            relocs[reloc_count].type = R_AARCH64_CALL26;
+            ++reloc_count;
+            word = 0x94000000u;
+        } else if (!strcmp(mnemonic, "ret")) {
+            word = CG_A64_RET(30u);
+        } else if ((!strcmp(mnemonic, "movz") || !strcmp(mnemonic, "movk")) && fields >= 3 &&
+                   !strcmp(reg, "w0")) {
+            char *end = NULL; unsigned long v;
+            if (imm[0] != '#') { free(src); return -1; }
+            errno = 0; v = strtoul(imm + 1, &end, 0);
+            if (errno || !end || *end || v > 65535u) { free(src); return -1; }
+            if (!strcmp(mnemonic, "movz")) word = CG_A64_MOVZ_W((uint32_t)v, 0u);
+            else {
+                if (!strstr(line, "lsl #16") && !strstr(line, "lsl#16")) { free(src); return -1; }
+                word = CG_A64_MOVK_W(1u, (uint32_t)v, 0u);
+            }
+        } else { fprintf(stderr, "cg-as: unsupported instruction: %s\n", line); free(src); return -1; }
+        if (count == sizeof(words)/sizeof(words[0])) { free(src); return -1; }
+        words[count++] = word;
+    }
+    free(src);
+    if (!count) {
+        for (size_t i = 0; i < label_count; ++i) free(labels[i].name);
+        return -1;
+    }
+    /* Resolve local and forward BL references before writing the ELF object.
+       Only genuinely external references remain in the relocation section. */
+    size_t external_count = 0;
+    for (size_t i = 0; i < reloc_count; ++i) {
+        size_t j;
+        for (j = 0; j < label_count; ++j)
+            if (!strcmp(relocs[i].symbol, labels[j].name)) break;
+        if (j < label_count) {
+            int64_t delta = (int64_t)labels[j].offset - (int64_t)relocs[i].offset;
+            if ((delta & 3) != 0 || delta < -(INT64_C(1) << 27) ||
+                delta > ((INT64_C(1) << 27) - 4)) {
+                for (size_t k = 0; k < reloc_count; ++k) free((void *)relocs[k].symbol);
+                for (size_t k = 0; k < label_count; ++k) free(labels[k].name);
+                return -1;
+            }
+            words[relocs[i].offset / 4u] = 0x94000000u |
+                ((uint32_t)(delta / 4) & 0x03ffffffu);
+            free((void *)relocs[i].symbol);
+        } else {
+            if (external_count != i) relocs[external_count] = relocs[i];
+            ++external_count;
+        }
+    }
+    for (size_t i = 0; i < label_count; ++i) free(labels[i].name);
+    int result = emit_words_object(object, words, count, relocs, external_count);
+    for (size_t i = 0; i < external_count; ++i) free((void *)relocs[i].symbol);
+    return result;
+}
+
+static int link_elf(const char *compiler, const char *assembly, const char *output,
+                    char **extra, int extra_count) {
+    int count = 7 + extra_count;
+    char **args = calloc((size_t)count + 1, sizeof(*args));
+    if (!args) return -1;
+    int n = 0;
+    args[n++] = (char *)compiler;
+    args[n++] = "-fPIE";
+    args[n++] = "-pie";
+    args[n++] = (char *)assembly;
+    args[n++] = "-o";
+    args[n++] = (char *)output;
+    for (int i = 0; i < extra_count; ++i) args[n++] = extra[i];
+    args[n] = NULL;
+    pid_t pid = fork();
+    if (pid < 0) { perror("fork"); free(args); return -1; }
+    if (pid == 0) { execvp(compiler, args); perror(compiler); _exit(127); }
+    int status;
+    if (waitpid(pid, &status, 0) < 0) { perror("waitpid"); free(args); return -1; }
+    free(args);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : -1;
+}
+
+
+static int link_object_files(const char *compiler, char **objects, int object_count,
+                             const char *output, char **extra, int extra_count) {
+    if (object_count < 1 || !output) return -1;
+    int count = 5 + object_count + extra_count;
+    char **args = calloc((size_t)count + 1u, sizeof(*args));
+    if (!args) return -1;
+    int n = 0;
+    args[n++] = (char *)compiler;
+    args[n++] = "-fPIE";
+    args[n++] = "-pie";
+    for (int i = 0; i < object_count; ++i) args[n++] = objects[i];
+    args[n++] = "-o";
+    args[n++] = (char *)output;
+    for (int i = 0; i < extra_count; ++i) args[n++] = extra[i];
+    args[n] = NULL;
+    pid_t pid = fork();
+    if (pid < 0) { perror("fork"); free(args); return -1; }
+    if (pid == 0) { execvp(compiler, args); perror(compiler); _exit(127); }
+    int status;
+    if (waitpid(pid, &status, 0) < 0) { perror("waitpid"); free(args); return -1; }
+    free(args);
+    return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : -1;
+}
+
+int main(int argc, char **argv) {
+    const char *source = NULL, *assembly = NULL, *compiler = getenv("CC");
+    const char *output = NULL, *cdir = NULL, *object = NULL, *assemble = NULL;
+    char *link_args[128];
+    char *input_objects[128];
+    int link_argc = 0, link = 0, link_objects = 0, input_object_count = 0;
+    if (!compiler || !*compiler) compiler = "clang";
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { usage(); return 0; }
+        if (!strcmp(argv[i], "--link")) { link = 1; continue; }
+        if (!strcmp(argv[i], "--link-objects")) { link_objects = 1; continue; }
+        if (!strcmp(argv[i], "--input-object") && i + 1 < argc) {
+            if (input_object_count == 128) return 2;
+            input_objects[input_object_count++] = argv[++i]; continue;
+        }
+        if (!strcmp(argv[i], "--link-arg") && i + 1 < argc) {
+            if (link_argc == 128) return 2;
+            link_args[link_argc++] = argv[++i]; continue;
+        }
+        if (i + 1 < argc && (!strcmp(argv[i], "--source") ||
+            !strcmp(argv[i], "--assembly") || !strcmp(argv[i], "--output") ||
+            !strcmp(argv[i], "--cdir") || !strcmp(argv[i], "--object") || !strcmp(argv[i], "--assemble"))) {
+            const char *key = argv[i++], *val = argv[i];
+            if (!strcmp(key, "--source")) source = val;
+            else if (!strcmp(key, "--assembly")) assembly = val;
+            else if (!strcmp(key, "--output")) output = val;
+            else if (!strcmp(key, "--cdir")) cdir = val;
+            else if (!strcmp(key, "--object")) object = val;
+            else assemble = val;
+        } else { fprintf(stderr, "cg-termux: invalid argument %s\\n", argv[i]); return 2; }
+    }
+    if (assemble) {
+        if (!object || source || assembly || link || link_objects) { usage(); return 2; }
+        return assemble_file(assemble, object) ? 1 : 0;
+    }
+    if (link_objects) {
+        if (!input_object_count || !output || source || assembly || link || object || cdir) { usage(); return 2; }
+        if (link_object_files(compiler, input_objects, input_object_count, output, link_args, link_argc)) {
+            fprintf(stderr, "cg-termux: native object link failed\n"); return 1;
+        }
+        printf("linked native Termux executable from %d ELF object(s): %s\n", input_object_count, output);
+        return 0;
+    }
+    if (!source || !assembly || (link && !output)) { usage(); return 2; }
+    char *text = read_file(source);
+    if (!text) return 1;
+    uint32_t value;
+    if (parse_return(text, &value)) {
+        fprintf(stderr, "%s: unsupported MiniC syntax; expected int main(void) { return signed-int-literal; }\\n", source);
+        free(text); return 1;
+    }
+    free(text);
+    if (emit(assembly, value)) return 1;
+    if (object && emit_object(object, value)) { fprintf(stderr, "cg-termux: failed to write AArch64 ELF object\\n"); return 1; }
+    if (cdir && emit_cdir(cdir, source, value)) {
+        fprintf(stderr, "cg-termux: failed to serialize CDIR\\n"); return 1;
+    }
+    printf("generated Termux AArch64 assembly: %s (return value %d)\\n", assembly, (int32_t)value);
+    if (object) printf("wrote AArch64 ELF relocatable object: %s\\n", object);
+    if (link) {
+        if (link_elf(compiler, assembly, output, link_args, link_argc)) {
+            fprintf(stderr, "cg-termux: native Termux link failed\\n"); return 1;
+        }
+        printf("linked native Termux executable: %s\\n", output);
+    }
+    return 0;
+}
+)) {
+                    free(src); return -1;
+                }
+            }
+            for (size_t j = 0; j < label_count; ++j) {
+                if (!strcmp(labels[j].name, line)) { free(src); return -1; }
+            }
+            labels[label_count].name = strdup(line);
+            if (!labels[label_count].name) { free(src); return -1; }
+            labels[label_count].offset = (uint32_t)(count * 4u);
+            ++label_count;
+            continue;
+        }
         char mnemonic[16] = {0}, reg[256] = {0}, imm[32] = {0}, shift[32] = {0};
         int fields = sscanf(line, "%15s %255[^,], %31[^,], %31s", mnemonic, reg, imm, shift);
         uint32_t word = 0;
