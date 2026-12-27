@@ -6,8 +6,8 @@ JSON_CFLAGS := $(shell pkg-config --cflags json-c 2>/dev/null)
 JSON_LIBS := $(shell pkg-config --libs json-c 2>/dev/null)
 BUILD := build
 
-.PHONY: all clean test test-android
-all: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android
+.PHONY: all clean test test-android test-termux
+all: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android $(BUILD)/cg-termux
 
 $(BUILD):
 	mkdir -p $@
@@ -24,6 +24,13 @@ $(BUILD)/cg-android: src/android.c | $(BUILD)
 test: all
 	sh tests/smoke.sh
 	sh tests/android-smoke.sh
+	sh tests/termux-smoke.sh
+
+$(BUILD)/cg-termux: src/termux.c | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(JSON_CFLAGS) src/termux.c -o $@ $(JSON_LIBS)
+
+test-termux: $(BUILD)/cg-termux
+	sh tests/termux-smoke.sh
 
 test-android: $(BUILD)/cg-android
 	@test -n "$(ANDROID_CLANG)" || (echo "Set ANDROID_CLANG to the NDK target clang executable" >&2; exit 2)
