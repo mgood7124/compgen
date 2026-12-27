@@ -29,6 +29,8 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ${{ matrix.compiler }} libjson-c-dev binutils
+      - name: Validate Termux target specifications
+        run: python3 tests/termux-spec-smoke.py
       - name: Build Termux driver
         run: make clean build/cg-termux CC=${{ matrix.compiler }}
       - name: Run Termux target smoke tests
