@@ -21,7 +21,7 @@ isa = (target_path.parent / target["abi"]["isa_definition"]).read_text()
 abi = (target_path.parent / target["abi"]["definition"]).read_text()
 grammar = (target_path.parent / target["abi"]["language_grammar"]).read_text()
 debugger = (target_path.parent / target["abi"]["debugger_definition"]).read_text()
-for token in ("MOVZ_W", "MOVK_W", "R_AARCH64_CALL26", "RET"):
+for token in ("MOVZ_W", "MOVK_W", "R_AARCH64_CALL26", "RET", "0x52800000", "0x72800000", "0xd65f0000"):
     assert token in isa, f"ISA definition missing {token}"
 for token in ("AAPCS64_Termux", "bionic", "system_defined"):
     assert token in abi, f"ABI definition missing {token}"
