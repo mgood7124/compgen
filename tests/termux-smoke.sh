@@ -42,6 +42,23 @@ readelf -r build/termux-reloc.o | grep -q 'R_AARCH64_CALL26'
 readelf -s build/termux-reloc.o | grep -q 'external_function'
 build/cg-ld-reloc build/termux-reloc.o build/termux-reloc-linked.o
 readelf -r build/termux-reloc-linked.o | grep -q 'R_AARCH64_CALL26'
+# Forward local labels are resolved directly; the resulting object has no CALL26 relocation.
+cat > build/termux-local-branch.S <<'EOF'
+.text
+.global main
+.type main, %function
+main:
+    bl helper
+    ret
+helper:
+    ret
+EOF
+build/cg-termux --assemble build/termux-local-branch.S --object build/termux-local-branch.o
+if readelf -r build/termux-local-branch.o | grep -q 'R_AARCH64_CALL26'; then
+  echo 'local branch unexpectedly retained a relocation' >&2
+  exit 1
+fi
+readelf -x .text build/termux-local-branch.o | grep -q '02000094'
 printf '.text\\nmain:\\n    unsupported w0\\n' > build/termux-invalid.S
 if build/cg-termux --assemble build/termux-invalid.S --object build/termux-invalid.o; then
   echo 'assembler accepted an unsupported instruction' >&2
