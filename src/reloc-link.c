@@ -57,7 +57,6 @@ int main(int argc, char **argv) {
         free(b);return fail("invalid symbol string table");
     }
     Elf64_Sym *syms=(Elf64_Sym *)(b+symsec->sh_offset);
-    const char *strings=(const char *)(b+strsec->sh_offset);
     size_t nsyms=symsec->sh_size/sizeof(*syms), applied=0, unresolved=0;
     if(relsec){
         if(relsec->sh_entsize!=sizeof(Elf64_Rela)||relsec->sh_link>=eh->e_shnum||
