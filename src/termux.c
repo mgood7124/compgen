@@ -241,7 +241,19 @@ static int assemble_file(const char *assembly, const char *object) {
             if (!*line || label_count == 4096u) { free(src); return -1; }
             for (const char *p = line; *p; ++p) {
                 if (!( (*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') ||
-                       (*p >= '0' && *p <= '9') || *p == '_' || *p == '.' || *p == '
+                       (*p >= '0' && *p <= '9') || *p == '_' || *p == '.' || *p == '$')) {
+                    free(src); return -1;
+                }
+            }
+            for (size_t j = 0; j < label_count; ++j) {
+                if (!strcmp(labels[j].name, line)) { free(src); return -1; }
+            }
+            labels[label_count].name = strdup(line);
+            if (!labels[label_count].name) { free(src); return -1; }
+            labels[label_count].offset = (uint32_t)(count * 4u);
+            ++label_count;
+            continue;
+        }
         char mnemonic[16] = {0}, reg[256] = {0}, imm[32] = {0}, shift[32] = {0};
         int fields = sscanf(line, "%15s %255[^,], %31[^,], %31s", mnemonic, reg, imm, shift);
         uint32_t word = 0;
