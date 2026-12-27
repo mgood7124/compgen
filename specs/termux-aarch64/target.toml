@@ -1,0 +1,51 @@
+[target]
+name = "termux-aarch64"
+platform = "termux"
+os = "linux-android-kernel"
+architecture = "aarch64"
+endianness = "little"
+object_format = "elf64"
+binary_kind = "pie"
+cross_compilation = false
+
+[abi]
+definition = "abi.cgdl"
+calling_convention = "aapcs64"
+data_model = "lp64"
+
+[system]
+use_system_headers = true
+use_system_crt = true
+use_system_libc = true
+use_system_dynamic_loader = true
+use_system_shared_libraries = true
+prefix_from_environment = "PREFIX"
+include_path_from_environment = "C_INCLUDE_PATH"
+library_path_from_environment = "LIBRARY_PATH"
+pkg_config_executable = "pkg-config"
+
+[bootstrap]
+host_compiler_from_environment = "CC"
+host_compiler_default = "clang"
+bootstrap_tools_may_be_used = true
+generated_assembler_is_final_tool = true
+generated_linker_is_final_tool = true
+generated_debugger_is_final_tool = true
+ndk_required = false
+
+[generated_tools]
+compiler = true
+assembler = true
+linker = true
+archiver = true
+symbol_utilities = true
+debugger = true
+
+[link]
+default_mode = "dynamic"
+allow_static_archives = true
+allow_shared_libraries = true
+system_library_search = true
+honor_user_include_flags = true
+honor_user_library_flags = true
+honor_pkg_config = true
