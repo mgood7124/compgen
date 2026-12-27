@@ -1,0 +1,50 @@
+architecture AArch64_Termux {
+    instruction_set: A64;
+    baseline: armv8_a;
+    register_width: 64;
+    byte_order: little_endian;
+
+    register_bank general_purpose {
+        registers: [x0..x30, w0..w30, sp];
+        zero_registers: [xzr, wzr];
+    }
+
+    instruction MOVZ_W {
+        operands: [gpr32, imm16, shift2];
+        encoding_class: move_wide_immediate;
+        effects: [write(operand0)];
+    }
+
+    instruction MOVK_W {
+        operands: [gpr32, imm16, shift2];
+        encoding_class: move_wide_immediate_keep;
+        effects: [read(operand0), write(operand0)];
+    }
+
+    instruction RET {
+        operands: [gpr64];
+        encoding: 0xd65f0000 | (operand0 << 5) | 0x1f;
+        effects: [control_flow(return)];
+    }
+
+    instruction BL {
+        operands: [symbol];
+        encoding_class: branch_with_link;
+        relocation: R_AARCH64_CALL26;
+        effects: [write(x30), control_flow(call)];
+    }
+
+    instruction ADRP {
+        operands: [gpr64, symbol];
+        encoding_class: pc_relative_page_address;
+        relocation: R_AARCH64_ADR_PREL_PG_HI21;
+        effects: [write(operand0)];
+    }
+
+    instruction ADD_LO12 {
+        operands: [gpr64, gpr64, symbol];
+        encoding_class: add_sub_immediate;
+        relocation: R_AARCH64_ADD_ABS_LO12_NC;
+        effects: [write(operand0), read(operand1)];
+    }
+}
