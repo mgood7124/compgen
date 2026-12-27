@@ -27,6 +27,19 @@ readelf -h build/termux-assembler.o | grep -q 'AArch64'
 readelf -x .text build/termux-assembler.o | grep -q '00cf8a52'
 readelf -x .text build/termux-assembler.o | grep -q '8046a272'
 readelf -x .text build/termux-assembler.o | grep -q 'c0035fd6'
+# External BL references are represented by ELF64 RELA records.
+cat > build/termux-reloc.S <<'EOF'
+.text
+.global main
+.type main, %function
+main:
+    bl external_function
+    ret
+.size main, .-main
+EOF
+build/cg-termux --assemble build/termux-reloc.S --object build/termux-reloc.o
+readelf -r build/termux-reloc.o | grep -q 'R_AARCH64_CALL26'
+readelf -s build/termux-reloc.o | grep -q 'external_function'
 printf '.text\\nmain:\\n    unsupported w0\\n' > build/termux-invalid.S
 if build/cg-termux --assemble build/termux-invalid.S --object build/termux-invalid.o; then
   echo 'assembler accepted an unsupported instruction' >&2
