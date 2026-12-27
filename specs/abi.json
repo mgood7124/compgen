@@ -1,0 +1,7 @@
+{
+  "name": "System V AMD64 ABI",
+  "entry_symbol": "main",
+  "integer_return_register": "%eax",
+  "stack_alignment": 16,
+  "argument_registers": ["%rdi", "%rsi", "%rdx", "%rcx", "%r8", "%r9"]
+}
