@@ -1,0 +1,7 @@
+{
+  "pipeline": ["lex", "parse", "validate", "emit"],
+  "optimizations_enabled": false,
+  "optimization_passes": [],
+  "preserve_statement_order": true,
+  "preserve_evaluation_order": true
+}
