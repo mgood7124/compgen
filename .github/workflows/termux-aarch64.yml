@@ -1,0 +1,35 @@
+name: Termux AArch64 compiler checks
+
+on:
+  push:
+    branches: [main, spec-driven-toolchain]
+  pull_request:
+    branches: [main, spec-driven-toolchain]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  termux-host-build:
+    name: Build and validate generated AArch64 objects (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ${{ matrix.compiler }} libjson-c-dev binutils
+      - name: Build Termux driver
+        run: make clean build/cg-termux CC=${{ matrix.compiler }}
+      - name: Run Termux target smoke tests
+        run: make test-termux CC=${{ matrix.compiler }}
+      - name: Verify generated ELF metadata
+        run: |
+          readelf -h build/termux-smoke.o
+          readelf -S build/termux-smoke.o
+          readelf -s build/termux-smoke.o
