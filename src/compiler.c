@@ -27,7 +27,7 @@ static void next(struct lexer *l) {
 }
 static int take(struct lexer *l,enum tk k,const char *expected) {
     if(l->t.kind!=k) { fprintf(stderr,"compiler:%u: expected %s, got '%s'\n",l->t.line,expected,l->t.text); return -1; }
-    next(l); return 0;
+    if(k!=Eof) next(l); return 0;
 }
 int cg_compile_file(const struct cg_specs *s,const char *input,const char *output) {
     FILE *in=fopen(input,"rb"); if(!in) { perror(input); return -1; }
