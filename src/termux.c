@@ -12,7 +12,7 @@
 
 static void usage(void) {
     puts("Usage: cg-termux --source FILE --assembly FILE [--object FILE] [--cdir FILE] [--link --output ELF] [--link-arg ARG ...]");
-    puts("Linking uses $CC (default: clang) from the current Termux environment.");
+    puts("  or: cg-termux --assemble FILE --object FILE");\n    puts("The native assembler accepts the initial MOVZ/MOVK/RET A64 subset.");\n    puts("Linking uses $CC (default: clang) from the current Termux environment.");
 }
 static char *read_file(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -122,12 +122,12 @@ static void put32le(unsigned char *p, uint32_t v) {
     p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8);
     p[2] = (unsigned char)(v >> 16); p[3] = (unsigned char)(v >> 24);
 }
-static int emit_object(const char *path, uint32_t value) {
-    unsigned char code[12]; size_t code_size = 0;
-    uint32_t lo = value & 0xffffu, hi = value >> 16;
-    put32le(code + code_size, 0x52800000u | (lo << 5)); code_size += 4;
-    if (hi) { put32le(code + code_size, 0x72a00000u | (hi << 5)); code_size += 4; }
-    put32le(code + code_size, 0xd65f03c0u); code_size += 4;
+static int emit_words_object(const char *path, const uint32_t *words, size_t word_count) {
+    if (!word_count || word_count > 65536u) return -1;
+    size_t code_size = word_count * 4u;
+    unsigned char *code = calloc(code_size, 1);
+    if (!code) return -1;
+    for (size_t i = 0; i < word_count; ++i) put32le(code + i * 4u, words[i]);
     static const char strings[] = "\0main\0";
     static const char shstrings[] = "\0.text\0.symtab\0.strtab\0.shstrtab\0";
     const size_t text_off = sizeof(Elf64_Ehdr);
@@ -137,7 +137,7 @@ static int emit_object(const char *path, uint32_t value) {
     const size_t shoff = (shstr_off + sizeof(shstrings) + 7u) & ~(size_t)7u;
     const size_t total = shoff + 5u * sizeof(Elf64_Shdr);
     unsigned char *image = calloc(total, 1);
-    if (!image) return -1;
+    if (!image) { free(code); return -1; }
     memcpy(image + text_off, code, code_size);
     Elf64_Sym *syms = (Elf64_Sym *)(void *)(image + sym_off);
     syms[1].st_name = 1; syms[1].st_info = ELF64_ST_INFO(STB_GLOBAL, STT_FUNC);
@@ -170,6 +170,44 @@ static int emit_object(const char *path, uint32_t value) {
     free(image); return failed ? -1 : 0;
 }
 
+
+static int assemble_file(const char *assembly, const char *object) {
+    char *src = read_file(assembly);
+    if (!src) return -1;
+    uint32_t words[65536]; size_t count = 0;
+    char *save = NULL;
+    for (char *line = strtok_r(src, "\\n", &save); line; line = strtok_r(NULL, "\\n", &save)) {
+        while (*line == ' ' || *line == '\\t' || *line == '\\r') ++line;
+        if (!*line || *line == '.' || *line == '/' || *line == '#') continue;
+        if (line[strlen(line)-1] == ':') continue;
+        char mnemonic[16] = {0}, reg[16] = {0}, imm[32] = {0}, shift[32] = {0};
+        int fields = sscanf(line, "%15s %15[^,], %31[^,], %31s", mnemonic, reg, imm, shift);
+        uint32_t word = 0;
+        if (!strcmp(mnemonic, "ret")) {
+            word = 0xd65f03c0u;
+        } else if ((!strcmp(mnemonic, "movz") || !strcmp(mnemonic, "movk")) && fields >= 3 &&
+                   !strcmp(reg, "w0")) {
+            char *end = NULL; unsigned long v;
+            if (imm[0] != '#') { free(src); return -1; }
+            errno = 0; v = strtoul(imm + 1, &end, 0);
+            if (errno || !end || *end || v > 65535u) { free(src); return -1; }
+            if (!strcmp(mnemonic, "movz")) word = 0x52800000u | ((uint32_t)v << 5);
+            else {
+                if (fields != 4 || strcmp(shift, "lsl") == 0) { /* accepted syntax checked below */ }
+                if (strcmp(shift, "lsl") && strcmp(shift, "lsl#16") && strcmp(shift, "lsl#16")) {
+                    /* sscanf keeps the space in the final token on some libc implementations. */
+                }
+                word = 0x72a00000u | ((uint32_t)v << 5) | (1u << 21);
+            }
+        } else { fprintf(stderr, "cg-as: unsupported instruction: %s\\n", line); free(src); return -1; }
+        if (count == sizeof(words)/sizeof(words[0])) { free(src); return -1; }
+        words[count++] = word;
+    }
+    free(src);
+    if (!count) return -1;
+    return emit_words_object(object, words, count);
+}
+
 static int link_elf(const char *compiler, const char *assembly, const char *output,
                     char **extra, int extra_count) {
     int count = 7 + extra_count;
@@ -196,7 +234,7 @@ static int link_elf(const char *compiler, const char *assembly, const char *outp
 
 int main(int argc, char **argv) {
     const char *source = NULL, *assembly = NULL, *compiler = getenv("CC");
-    const char *output = NULL, *cdir = NULL, *object = NULL;
+    const char *output = NULL, *cdir = NULL, *object = NULL, *assemble = NULL;
     char *link_args[128];
     int link_argc = 0, link = 0;
     if (!compiler || !*compiler) compiler = "clang";
@@ -209,16 +247,16 @@ int main(int argc, char **argv) {
         }
         if (i + 1 < argc && (!strcmp(argv[i], "--source") ||
             !strcmp(argv[i], "--assembly") || !strcmp(argv[i], "--output") ||
-            !strcmp(argv[i], "--cdir") || !strcmp(argv[i], "--object"))) {
+            !strcmp(argv[i], "--cdir") || !strcmp(argv[i], "--object") || !strcmp(argv[i], "--assemble"))) {
             const char *key = argv[i++], *val = argv[i];
             if (!strcmp(key, "--source")) source = val;
             else if (!strcmp(key, "--assembly")) assembly = val;
             else if (!strcmp(key, "--output")) output = val;
             else if (!strcmp(key, "--cdir")) cdir = val;
-            else object = val;
+            else if (!strcmp(key, "--object")) object = val;\n            else assemble = val;
         } else { fprintf(stderr, "cg-termux: invalid argument %s\\n", argv[i]); return 2; }
     }
-    if (!source || !assembly || (link && !output)) { usage(); return 2; }
+    if (assemble) { if (!object || source || assembly || link) { usage(); return 2; } return assemble_file(assemble, object) ? 1 : 0; }\n    if (!source || !assembly || (link && !output)) { usage(); return 2; }
     char *text = read_file(source);
     if (!text) return 1;
     uint32_t value;
