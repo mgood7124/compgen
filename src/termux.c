@@ -1,6 +1,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <stdint.h>
+#include <elf.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -10,7 +11,7 @@
 #include <json-c/json.h>
 
 static void usage(void) {
-    puts("Usage: cg-termux --source FILE --assembly FILE [--cdir FILE] [--link --output ELF] [--link-arg ARG ...]");
+    puts("Usage: cg-termux --source FILE --assembly FILE [--object FILE] [--cdir FILE] [--link --output ELF] [--link-arg ARG ...]");
     puts("Linking uses $CC (default: clang) from the current Termux environment.");
 }
 static char *read_file(const char *path) {
@@ -82,7 +83,6 @@ static int emit_cdir(const char *path, const char *source, uint32_t value) {
     json_object_object_add(target, "endianness", json_object_new_string("little"));
     json_object_object_add(target, "object_format", json_object_new_string("elf64"));
     json_object_object_add(target, "abi", json_object_new_string("AAPCS64_Linux"));
-    json_object_object_add(target, "minimum_api", json_object_new_int(28));
     json_object_object_add(root, "target", target);
     json_object_object_add(def, "id", json_object_new_string("function.main"));
     json_object_object_add(def, "kind", json_object_new_string("function_definition"));
@@ -117,6 +117,59 @@ static int emit(const char *path, uint32_t v) {
     fprintf(f, "    ret\n.size main, .-main\n.section .note.GNU-stack,\"\",%%progbits\n");
     return fclose(f);
 }
+
+static void put32le(unsigned char *p, uint32_t v) {
+    p[0] = (unsigned char)v; p[1] = (unsigned char)(v >> 8);
+    p[2] = (unsigned char)(v >> 16); p[3] = (unsigned char)(v >> 24);
+}
+static int emit_object(const char *path, uint32_t value) {
+    unsigned char code[12]; size_t code_size = 0;
+    uint32_t lo = value & 0xffffu, hi = value >> 16;
+    put32le(code + code_size, 0x52800000u | (lo << 5)); code_size += 4;
+    if (hi) { put32le(code + code_size, 0x72a00000u | (hi << 5)); code_size += 4; }
+    put32le(code + code_size, 0xd65f03c0u); code_size += 4;
+    static const char strings[] = "\0main\0";
+    static const char shstrings[] = "\0.text\0.symtab\0.strtab\0.shstrtab\0";
+    const size_t text_off = sizeof(Elf64_Ehdr);
+    const size_t sym_off = (text_off + code_size + 7u) & ~(size_t)7u;
+    const size_t str_off = sym_off + 2u * sizeof(Elf64_Sym);
+    const size_t shstr_off = str_off + sizeof(strings);
+    const size_t shoff = (shstr_off + sizeof(shstrings) + 7u) & ~(size_t)7u;
+    const size_t total = shoff + 5u * sizeof(Elf64_Shdr);
+    unsigned char *image = calloc(total, 1);
+    if (!image) return -1;
+    memcpy(image + text_off, code, code_size);
+    Elf64_Sym *syms = (Elf64_Sym *)(void *)(image + sym_off);
+    syms[1].st_name = 1; syms[1].st_info = ELF64_ST_INFO(STB_GLOBAL, STT_FUNC);
+    syms[1].st_other = STV_DEFAULT; syms[1].st_shndx = 1;
+    syms[1].st_value = 0; syms[1].st_size = code_size;
+    memcpy(image + str_off, strings, sizeof(strings));
+    memcpy(image + shstr_off, shstrings, sizeof(shstrings));
+    Elf64_Ehdr *eh = (Elf64_Ehdr *)(void *)image;
+    memcpy(eh->e_ident, ELFMAG, SELFMAG);
+    eh->e_ident[EI_CLASS] = ELFCLASS64; eh->e_ident[EI_DATA] = ELFDATA2LSB;
+    eh->e_ident[EI_VERSION] = EV_CURRENT; eh->e_ident[EI_OSABI] = ELFOSABI_NONE;
+    eh->e_type = ET_REL; eh->e_machine = EM_AARCH64; eh->e_version = EV_CURRENT;
+    eh->e_ehsize = sizeof(*eh); eh->e_shoff = shoff;
+    eh->e_shentsize = sizeof(Elf64_Shdr); eh->e_shnum = 5; eh->e_shstrndx = 4;
+    Elf64_Shdr *sh = (Elf64_Shdr *)(void *)(image + shoff);
+    sh[1].sh_name = 1; sh[1].sh_type = SHT_PROGBITS;
+    sh[1].sh_flags = SHF_ALLOC | SHF_EXECINSTR; sh[1].sh_offset = text_off;
+    sh[1].sh_size = code_size; sh[1].sh_addralign = 4;
+    sh[2].sh_name = 7; sh[2].sh_type = SHT_SYMTAB; sh[2].sh_offset = sym_off;
+    sh[2].sh_size = 2u * sizeof(Elf64_Sym); sh[2].sh_link = 3; sh[2].sh_info = 1;
+    sh[2].sh_addralign = 8; sh[2].sh_entsize = sizeof(Elf64_Sym);
+    sh[3].sh_name = 15; sh[3].sh_type = SHT_STRTAB;
+    sh[3].sh_offset = str_off; sh[3].sh_size = sizeof(strings); sh[3].sh_addralign = 1;
+    sh[4].sh_name = 23; sh[4].sh_type = SHT_STRTAB;
+    sh[4].sh_offset = shstr_off; sh[4].sh_size = sizeof(shstrings); sh[4].sh_addralign = 1;
+    FILE *f = fopen(path, "wb");
+    if (!f) { perror(path); free(image); return -1; }
+    int failed = fwrite(image, 1, total, f) != total;
+    if (fclose(f) != 0) failed = 1;
+    free(image); return failed ? -1 : 0;
+}
+
 static int link_elf(const char *compiler, const char *assembly, const char *output,
                     char **extra, int extra_count) {
     int count = 7 + extra_count;
@@ -143,7 +196,7 @@ static int link_elf(const char *compiler, const char *assembly, const char *outp
 
 int main(int argc, char **argv) {
     const char *source = NULL, *assembly = NULL, *compiler = getenv("CC");
-    const char *output = NULL, *cdir = NULL;
+    const char *output = NULL, *cdir = NULL, *object = NULL;
     char *link_args[128];
     int link_argc = 0, link = 0;
     if (!compiler || !*compiler) compiler = "clang";
@@ -156,12 +209,13 @@ int main(int argc, char **argv) {
         }
         if (i + 1 < argc && (!strcmp(argv[i], "--source") ||
             !strcmp(argv[i], "--assembly") || !strcmp(argv[i], "--output") ||
-            !strcmp(argv[i], "--cdir"))) {
+            !strcmp(argv[i], "--cdir") || !strcmp(argv[i], "--object"))) {
             const char *key = argv[i++], *val = argv[i];
             if (!strcmp(key, "--source")) source = val;
             else if (!strcmp(key, "--assembly")) assembly = val;
             else if (!strcmp(key, "--output")) output = val;
-            else cdir = val;
+            else if (!strcmp(key, "--cdir")) cdir = val;
+            else object = val;
         } else { fprintf(stderr, "cg-termux: invalid argument %s\\n", argv[i]); return 2; }
     }
     if (!source || !assembly || (link && !output)) { usage(); return 2; }
@@ -174,10 +228,12 @@ int main(int argc, char **argv) {
     }
     free(text);
     if (emit(assembly, value)) return 1;
+    if (object && emit_object(object, value)) { fprintf(stderr, "cg-termux: failed to write AArch64 ELF object\\n"); return 1; }
     if (cdir && emit_cdir(cdir, source, value)) {
         fprintf(stderr, "cg-termux: failed to serialize CDIR\\n"); return 1;
     }
     printf("generated Termux AArch64 assembly: %s (return value %d)\\n", assembly, (int32_t)value);
+    if (object) printf("wrote AArch64 ELF relocatable object: %s\\n", object);
     if (link) {
         if (link_elf(compiler, assembly, output, link_args, link_argc)) {
             fprintf(stderr, "cg-termux: native Termux link failed\\n"); return 1;
