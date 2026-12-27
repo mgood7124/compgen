@@ -28,8 +28,11 @@ test: all
 	sh tests/android-smoke.sh
 	sh tests/termux-smoke.sh
 
-$(BUILD)/cg-termux: src/termux.c | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) $(JSON_CFLAGS) src/termux.c -o $@ $(JSON_LIBS)
+$(BUILD)/a64-encodings.h: specs/termux-aarch64/isa.cgdl tools/gen-a64-encodings.py | $(BUILD)
+	python3 tools/gen-a64-encodings.py $< $@
+
+$(BUILD)/cg-termux: src/termux.c $(BUILD)/a64-encodings.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) $(JSON_CFLAGS) -I$(BUILD) src/termux.c -o $@ $(JSON_LIBS)
 
 test-termux: $(BUILD)/cg-termux
 	sh tests/termux-smoke.sh
