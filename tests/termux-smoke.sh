@@ -1,5 +1,5 @@
 #!/bin/sh
-set -eu
+set -eux
 mkdir -p build
 build/cg-termux --source examples/android-aarch64/hello.c --assembly build/termux-smoke.S --object build/termux-smoke.o --cdir build/termux-smoke.json
 grep -q 'movz w0' build/termux-smoke.S
