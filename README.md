@@ -70,7 +70,7 @@ Pass additional linker arguments as repeated `--link-arg` options, for example:
 ```sh
 build/cg-termux --source examples/android-aarch64/hello.c \
   --assembly build/hello.S --link --output build/hello \
-  --link-arg=-lm
+  --link-arg -lm
 ```
 
 The current driver accepts only the return-literal MiniC example. The bootstrap linker delegation is temporary: the project still needs its generated ELF assembler/object writer/linker before it meets the full generated-toolchain goal. The system C library and installed shared libraries remain external platform dependencies and are linked, not reimplemented. Run `make test-termux` for the host-side smoke test. Device execution and integration have not yet been verified here.
