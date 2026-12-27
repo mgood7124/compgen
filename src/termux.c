@@ -235,7 +235,22 @@ static int assemble_file(const char *assembly, const char *object) {
         char mnemonic[16] = {0}, reg[16] = {0}, imm[32] = {0}, shift[32] = {0};
         int fields = sscanf(line, "%15s %15[^,], %31[^,], %31s", mnemonic, reg, imm, shift);
         uint32_t word = 0;
-        if (!strcmp(mnemonic, "ret")) {
+        if (!strcmp(mnemonic, "bl") && fields == 2) {
+            char *symbol = strdup(reg);
+            size_t len = strlen(symbol ? symbol : "");
+            while (len && (symbol[len - 1] == ' ' || symbol[len - 1] == '\t' || symbol[len - 1] == '\r')) symbol[--len] = '\0';
+            if (!symbol || !len || reloc_count == 4096u) {
+                free(symbol);
+                for (size_t j = 0; j < reloc_count; ++j) free((void *)relocs[j].symbol);
+                free(src);
+                return -1;
+            }
+            relocs[reloc_count].offset = (uint32_t)(count * 4u);
+            relocs[reloc_count].symbol = symbol;
+            relocs[reloc_count].type = R_AARCH64_CALL26;
+            ++reloc_count;
+            word = 0x94000000u;
+        } else if (!strcmp(mnemonic, "ret")) {
             word = CG_A64_RET(30u);
         } else if ((!strcmp(mnemonic, "movz") || !strcmp(mnemonic, "movk")) && fields >= 3 &&
                    !strcmp(reg, "w0")) {
