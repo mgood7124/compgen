@@ -261,6 +261,7 @@ int main(int argc, char **argv) {
             else if (!strcmp(key, "--assembly")) assembly = val;
             else if (!strcmp(key, "--output")) output = val;
             else if (!strcmp(key, "--cdir")) cdir = val;
+            else if (!strcmp(key, "--object")) object = val;
             else assemble = val;
         } else { fprintf(stderr, "cg-termux: invalid argument %s\\n", argv[i]); return 2; }
     }
