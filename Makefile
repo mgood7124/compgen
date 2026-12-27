@@ -9,7 +9,7 @@ BUILD := build
 clean: ; rm -rf $(BUILD)
 
 .PHONY: all clean test test-android test-termux
-all: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android $(BUILD)/cg-termux $(BUILD)/cg-ld-reloc
+all: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android $(BUILD)/cg-termux $(BUILD)/cg-ld-reloc $(BUILD)/cg-ld-merge
 
 $(BUILD):
 	mkdir -p $@
@@ -37,7 +37,10 @@ $(BUILD)/cg-termux: src/termux.c $(BUILD)/a64-encodings.h | $(BUILD)
 $(BUILD)/cg-ld-reloc: src/reloc-link.c | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) src/reloc-link.c -o $@
 
-test-termux: $(BUILD)/cg-termux
+$(BUILD)/cg-ld-merge: src/reloc-merge.c | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) src/reloc-merge.c -o $@
+
+test-termux: $(BUILD)/cg-termux $(BUILD)/cg-ld-reloc $(BUILD)/cg-ld-merge
 	sh tests/termux-smoke.sh
 
 test-android: $(BUILD)/cg-android
