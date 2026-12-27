@@ -362,9 +362,9 @@ int main(int argc, char **argv) {
     if (link_objects) {
         if (!input_object_count || !output || source || assembly || link || object || cdir) { usage(); return 2; }
         if (link_object_files(compiler, input_objects, input_object_count, output, link_args, link_argc)) {
-            fprintf(stderr, "cg-termux: native object link failed\\n"); return 1;
+            fprintf(stderr, "cg-termux: native object link failed\n"); return 1;
         }
-        printf("linked native Termux executable from %d ELF object(s): %s\\n", input_object_count, output);
+        printf("linked native Termux executable from %d ELF object(s): %s\n", input_object_count, output);
         return 0;
     }
     if (!source || !assembly || (link && !output)) { usage(); return 2; }
