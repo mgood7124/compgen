@@ -233,8 +233,8 @@ static int assemble_file(const char *assembly, const char *object) {
         while (*line == ' ' || *line == '\t' || *line == '\r') ++line;
         if (!*line || *line == '.' || *line == '/' || *line == '#') continue;
         if (line[strlen(line)-1] == ':') continue;
-        char mnemonic[16] = {0}, reg[16] = {0}, imm[32] = {0}, shift[32] = {0};
-        int fields = sscanf(line, "%15s %15[^,], %31[^,], %31s", mnemonic, reg, imm, shift);
+        char mnemonic[16] = {0}, reg[256] = {0}, imm[32] = {0}, shift[32] = {0};
+        int fields = sscanf(line, "%15s %255[^,], %31[^,], %31s", mnemonic, reg, imm, shift);
         uint32_t word = 0;
         if (!strcmp(mnemonic, "bl") && fields == 2) {
             char *symbol = strdup(reg);
