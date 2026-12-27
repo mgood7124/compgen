@@ -7,6 +7,28 @@ readelf -h build/termux-smoke.o | grep -q 'REL (Relocatable file)'
 readelf -h build/termux-smoke.o | grep -q 'AArch64'
 readelf -s build/termux-smoke.o | grep -q ' main'
 readelf -S build/termux-smoke.o | grep -q '.text'
+
+# Exercise the standalone native assembler and verify exact little-endian A64 words.
+cat > build/termux-assembler.S <<'EOF'
+.text
+.global main
+.type main, %function
+main:
+    movz w0, #22136
+    movk w0, #4660, lsl #16
+    ret
+.size main, .-main
+EOF
+build/cg-termux --assemble build/termux-assembler.S --object build/termux-assembler.o
+readelf -h build/termux-assembler.o | grep -q 'AArch64'
+readelf -x .text build/termux-assembler.o | grep -q '00cf8a52'
+readelf -x .text build/termux-assembler.o | grep -q '8046a272'
+readelf -x .text build/termux-assembler.o | grep -q 'c0035fd6'
+printf '.text\\nmain:\\n    unsupported w0\\n' > build/termux-invalid.S
+if build/cg-termux --assemble build/termux-invalid.S --object build/termux-invalid.o; then
+  echo 'assembler accepted an unsupported instruction' >&2
+  exit 1
+fi
 printf 'int main(void) { return 305419896; }\n' > build/termux-wide.c
 build/cg-termux --source build/termux-wide.c --assembly build/termux-wide.S --object build/termux-wide.o
 grep -q 'movk w0' build/termux-wide.S
