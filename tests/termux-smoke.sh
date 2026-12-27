@@ -11,7 +11,7 @@ printf 'int main(void) { return 305419896; }\n' > build/termux-wide.c
 build/cg-termux --source build/termux-wide.c --assembly build/termux-wide.S --object build/termux-wide.o
 grep -q 'movk w0' build/termux-wide.S
 readelf -s build/termux-wide.o | grep -q ' main'
-grep -q '"architecture": "aarch64"' build/termux-smoke.json
+grep -Eq '"architecture"[[:space:]]*:[[:space:]]*"aarch64"' build/termux-smoke.json
 if [ "${TERMUX_NATIVE_LINK_TEST:-0}" = 1 ] && [ "$(uname -m)" = aarch64 ] && [ -n "${PREFIX:-}" ] && command -v clang >/dev/null 2>&1; then
   build/cg-termux --source examples/android-aarch64/hello.c --assembly build/termux-link.S --link --output build/termux-smoke
   test -x build/termux-smoke
