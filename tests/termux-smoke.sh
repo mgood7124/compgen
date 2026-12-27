@@ -40,6 +40,8 @@ EOF
 build/cg-termux --assemble build/termux-reloc.S --object build/termux-reloc.o
 readelf -r build/termux-reloc.o | grep -q 'R_AARCH64_CALL26'
 readelf -s build/termux-reloc.o | grep -q 'external_function'
+build/cg-ld-reloc build/termux-reloc.o build/termux-reloc-linked.o
+readelf -r build/termux-reloc-linked.o | grep -q 'R_AARCH64_CALL26'
 printf '.text\\nmain:\\n    unsupported w0\\n' > build/termux-invalid.S
 if build/cg-termux --assemble build/termux-invalid.S --object build/termux-invalid.o; then
   echo 'assembler accepted an unsupported instruction' >&2
