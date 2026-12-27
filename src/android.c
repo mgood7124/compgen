@@ -28,30 +28,38 @@ static char *read_file(const char *path) {
 static void skip_space(const char **p) {
     while (**p == ' ' || **p == '\t' || **p == '\r' || **p == '\n') ++*p;
 }
+static int token(const char **p, const char *word) {
+    size_t n = strlen(word);
+    if (strncmp(*p, word, n) != 0) return 0;
+    *p += n;
+    return 1;
+}
 static int parse_return(const char *src, uint32_t *value) {
     const char *p = src;
     skip_space(&p);
-    if (strncmp(p, "int", 3) != 0 || !(p[3] == ' ' || p[3] == '\t' || p[3] == '\n')) return -1;
-    p += 3; skip_space(&p);
-    if (strncmp(p, "main", 4) != 0) return -1;
-    p += 4; skip_space(&p);
-    if (strncmp(p, "(void)", 6) != 0) return -1;
-    p += 6; skip_space(&p);
+    if (!token(&p, "int")) return -1;
+    if (!(*p == ' ' || *p == '\t' || *p == '\n')) return -1;
+    skip_space(&p);
+    if (!token(&p, "main")) return -1;
+    skip_space(&p);
+    if (!token(&p, "(void)")) return -1;
+    skip_space(&p);
     if (*p++ != '{') return -1;
     skip_space(&p);
-    if (strncmp(p, "return", 6) != 0 || !(p[6] == ' ' || p[6] == '\t')) return -1;
-    p += 6; skip_space(&p);
+    if (!token(&p, "return")) return -1;
+    if (!(*p == ' ' || *p == '\t')) return -1;
+    skip_space(&p);
     errno = 0;
     char *end = NULL;
     long long v = strtoll(p, &end, 0);
-    if (errno || end == p || v < INT32_MIN || v > UINT32_MAX) return -1;
+    if (errno || end == p || v < INT32_MIN || v > INT32_MAX) return -1;
     p = end; skip_space(&p);
     if (*p++ != ';') return -1;
     skip_space(&p);
     if (*p++ != '}') return -1;
     skip_space(&p);
     if (*p != '\0') return -1;
-    *value = (uint32_t)v;
+    *value = (uint32_t)(int32_t)v;
     return 0;
 }
 static int emit(const char *path, uint32_t v) {
@@ -102,12 +110,12 @@ int main(int argc, char **argv) {
     if (!text) return 1;
     uint32_t value;
     if (parse_return(text, &value)) {
-        fprintf(stderr, "%s: unsupported MiniC syntax; expected int main(void) { return integer-literal; }\n", source);
+        fprintf(stderr, "%s: unsupported MiniC syntax; expected int main(void) { return signed-int-literal; }\n", source);
         free(text); return 1;
     }
     free(text);
     if (emit(assembly, value)) return 1;
-    printf("generated Android AArch64 assembly: %s (return value %u)\n", assembly, value);
+    printf("generated Android AArch64 assembly: %s (return value %d)\n", assembly, (int32_t)value);
     if (link) {
         if (link_elf(clang, assembly, output)) {
             fprintf(stderr, "cg-android: Android link failed\n"); return 1;

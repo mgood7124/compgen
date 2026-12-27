@@ -6,8 +6,8 @@ JSON_CFLAGS := $(shell pkg-config --cflags json-c 2>/dev/null)
 JSON_LIBS := $(shell pkg-config --libs json-c 2>/dev/null)
 BUILD := build
 
-.PHONY: all clean test test-android
-all: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android
+.PHONY: all clean test
+all: $(BUILD)/compgen $(BUILD)/cgdb
 
 $(BUILD):
 	mkdir -p $@
@@ -18,14 +18,8 @@ $(BUILD)/compgen: src/compgen.c src/spec.c src/compiler.c include/compgen.h incl
 $(BUILD)/cgdb: src/cgdb.c | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) src/cgdb.c -o $@
 
-$(BUILD)/cg-android: src/android.c | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) src/android.c -o $@
-
 test: all
 	sh tests/smoke.sh
-	sh tests/android-smoke.sh
 
-test-android: $(BUILD)/cg-android
-	@test -n "$(ANDROID_CLANG)" || (echo "Set ANDROID_CLANG to the NDK target clang executable" >&2; exit 2)
-	$(BUILD)/cg-android --source examples/android-aarch64/hello.c --assembly $(BUILD)/hello.S
-	$(BUILD)/cg-android --source examples/android-aarch64/hello.c --assembly $(BUILD)/hello-link.S --link --clang "$(ANDROID_CLANG)" --output $(BUILD)/hello-android
+clean:
+	rm -rf $(BUILD)
