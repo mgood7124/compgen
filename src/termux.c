@@ -164,7 +164,7 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     sh[4].sh_name = 23; sh[4].sh_type = SHT_STRTAB;
     sh[4].sh_offset = shstr_off; sh[4].sh_size = sizeof(shstrings); sh[4].sh_addralign = 1;
     FILE *f = fopen(path, "wb");
-    if (!f) { perror(path); free(image); return -1; }
+    if (!f) { perror(path); free(image); free(code); return -1; }
     int failed = fwrite(image, 1, total, f) != total;
     if (fclose(f) != 0) failed = 1;
     free(image); return failed ? -1 : 0;
@@ -176,8 +176,8 @@ static int assemble_file(const char *assembly, const char *object) {
     if (!src) return -1;
     uint32_t words[65536]; size_t count = 0;
     char *save = NULL;
-    for (char *line = strtok_r(src, "\\n", &save); line; line = strtok_r(NULL, "\\n", &save)) {
-        while (*line == ' ' || *line == '\\t' || *line == '\\r') ++line;
+    for (char *line = strtok_r(src, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
+        while (*line == ' ' || *line == '\t' || *line == '\r') ++line;
         if (!*line || *line == '.' || *line == '/' || *line == '#') continue;
         if (line[strlen(line)-1] == ':') continue;
         char mnemonic[16] = {0}, reg[16] = {0}, imm[32] = {0}, shift[32] = {0};
@@ -193,13 +193,10 @@ static int assemble_file(const char *assembly, const char *object) {
             if (errno || !end || *end || v > 65535u) { free(src); return -1; }
             if (!strcmp(mnemonic, "movz")) word = 0x52800000u | ((uint32_t)v << 5);
             else {
-                if (fields != 4 || strcmp(shift, "lsl") == 0) { /* accepted syntax checked below */ }
-                if (strcmp(shift, "lsl") && strcmp(shift, "lsl#16") && strcmp(shift, "lsl#16")) {
-                    /* sscanf keeps the space in the final token on some libc implementations. */
-                }
+                if (!strstr(line, "lsl #16") && !strstr(line, "lsl#16")) { free(src); return -1; }
                 word = 0x72a00000u | ((uint32_t)v << 5) | (1u << 21);
             }
-        } else { fprintf(stderr, "cg-as: unsupported instruction: %s\\n", line); free(src); return -1; }
+        } else { fprintf(stderr, "cg-as: unsupported instruction: %s\n", line); free(src); return -1; }
         if (count == sizeof(words)/sizeof(words[0])) { free(src); return -1; }
         words[count++] = word;
     }
