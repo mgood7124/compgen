@@ -7,9 +7,10 @@
 #include <sys/types.h>
 #include <sys/wait.h>
 #include <unistd.h>
+#include <json-c/json.h>
 
 static void usage(void) {
-    puts("Usage: cg-android --source FILE --assembly FILE [--link --clang ANDROID_CLANG --output ELF]");
+    puts("Usage: cg-android --source FILE --assembly FILE [--cdir FILE] [--link --clang ANDROID_CLANG --output ELF]");
 }
 static char *read_file(const char *path) {
     FILE *f = fopen(path, "rb");
@@ -62,6 +63,48 @@ static int parse_return(const char *src, uint32_t *value) {
     *value = (uint32_t)(int32_t)v;
     return 0;
 }
+static int emit_cdir(const char *path, const char *source, uint32_t value) {
+    struct json_object *root = json_object_new_object();
+    struct json_object *project = json_object_new_object();
+    struct json_object *target = json_object_new_object();
+    struct json_object *defs = json_object_new_array();
+    struct json_object *def = json_object_new_object();
+    struct json_object *attrs = json_object_new_object();
+    struct json_object *origin = json_object_new_object();
+    if (!root || !project || !target || !defs || !def || !attrs || !origin) return -1;
+    json_object_object_add(root, "schema_version", json_object_new_int(1));
+    json_object_object_add(project, "name", json_object_new_string("compgen-android-aarch64"));
+    json_object_object_add(project, "language", json_object_new_string("minic"));
+    json_object_object_add(root, "project", project);
+    json_object_object_add(target, "os", json_object_new_string("android"));
+    json_object_object_add(target, "architecture", json_object_new_string("aarch64"));
+    json_object_object_add(target, "endianness", json_object_new_string("little"));
+    json_object_object_add(target, "object_format", json_object_new_string("elf64"));
+    json_object_object_add(target, "abi", json_object_new_string("AAPCS64_Android"));
+    json_object_object_add(target, "minimum_api", json_object_new_int(28));
+    json_object_object_add(root, "target", target);
+    json_object_object_add(def, "id", json_object_new_string("function.main"));
+    json_object_object_add(def, "kind", json_object_new_string("function_definition"));
+    json_object_object_add(attrs, "name", json_object_new_string("main"));
+    json_object_object_add(attrs, "return_type", json_object_new_string("int"));
+    json_object_object_add(attrs, "return_value", json_object_new_int64((int32_t)value));
+    json_object_object_add(attrs, "optimization", json_object_new_string("none"));
+    json_object_object_add(def, "attributes", attrs);
+    json_object_object_add(origin, "file", json_object_new_string(source));
+    json_object_object_add(origin, "line", json_object_new_int(1));
+    json_object_object_add(origin, "column", json_object_new_int(1));
+    json_object_object_add(def, "origin", origin);
+    json_object_array_add(defs, def);
+    json_object_object_add(root, "definitions", defs);
+    FILE *f = fopen(path, "w");
+    if (!f) { perror(path); json_object_put(root); return -1; }
+    fputs(json_object_to_json_string_ext(root, JSON_C_TO_STRING_PRETTY), f);
+    fputc('\n', f);
+    int failed = ferror(f);
+    if (fclose(f) != 0) failed = 1;
+    json_object_put(root);
+    return failed ? -1 : 0;
+}
 static int emit(const char *path, uint32_t v) {
     FILE *f = fopen(path, "w");
     if (!f) { perror(path); return -1; }
@@ -87,18 +130,19 @@ static int link_elf(const char *clang, const char *assembly, const char *output)
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : -1;
 }
 int main(int argc, char **argv) {
-    const char *source = NULL, *assembly = NULL, *clang = NULL, *output = NULL;
+    const char *source = NULL, *assembly = NULL, *clang = NULL, *output = NULL, *cdir = NULL;
     int link = 0;
     for (int i = 1; i < argc; ++i) {
         if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { usage(); return 0; }
         if (!strcmp(argv[i], "--link")) { link = 1; continue; }
         if (i + 1 < argc && (!strcmp(argv[i], "--source") || !strcmp(argv[i], "--assembly") ||
-            !strcmp(argv[i], "--clang") || !strcmp(argv[i], "--output"))) {
+            !strcmp(argv[i], "--clang") || !strcmp(argv[i], "--output") || !strcmp(argv[i], "--cdir"))) {
             const char *key = argv[i++];
             const char *val = argv[i];
             if (!strcmp(key, "--source")) source = val;
             else if (!strcmp(key, "--assembly")) assembly = val;
             else if (!strcmp(key, "--clang")) clang = val;
+            else if (!strcmp(key, "--cdir")) cdir = val;
             else output = val;
         } else {
             fprintf(stderr, "cg-android: invalid argument %s\n", argv[i]);
@@ -115,6 +159,7 @@ int main(int argc, char **argv) {
     }
     free(text);
     if (emit(assembly, value)) return 1;
+    if (cdir && emit_cdir(cdir, source, value)) { fprintf(stderr, "cg-android: failed to serialize CDIR\n"); return 1; }
     printf("generated Android AArch64 assembly: %s (return value %d)\n", assembly, (int32_t)value);
     if (link) {
         if (link_elf(clang, assembly, output)) {
