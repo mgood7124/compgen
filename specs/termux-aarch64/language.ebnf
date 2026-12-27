@@ -1,0 +1,13 @@
+(* Initial MiniC subset implemented by the Termux bootstrap driver. *)
+translation-unit = function-definition ;
+function-definition = "int", "main", "(", "void", ")", compound-statement ;
+compound-statement = "{", return-statement, "}" ;
+return-statement = "return", integer-literal, ";" ;
+integer-literal = [ "-" ], ( decimal-literal | hexadecimal-literal | octal-literal ) ;
+decimal-literal = nonzero-digit, { digit } | "0" ;
+hexadecimal-literal = "0", ( "x" | "X" ), hex-digit, { hex-digit } ;
+octal-literal = "0", octal-digit, { octal-digit } ;
+digit = "0" | nonzero-digit ;
+nonzero-digit = "1" | "2" | "3" | "4" | "5" | "6" | "7" | "8" | "9" ;
+octal-digit = "0" | "1" | "2" | "3" | "4" | "5" | "6" | "7" ;
+hex-digit = digit | "a" | "b" | "c" | "d" | "e" | "f" | "A" | "B" | "C" | "D" | "E" | "F" ;
