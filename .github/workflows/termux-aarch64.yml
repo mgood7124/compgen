@@ -1,5 +1,10 @@
 name: Termux AArch64 compiler checks
 
+# New runs for the same workflow/ref supersede older queued or running builds.
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
 on:
   push:
     branches: [main, spec-driven-toolchain]
