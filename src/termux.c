@@ -9,6 +9,7 @@
 #include <sys/wait.h>
 #include <unistd.h>
 #include <json-c/json.h>
+#include "a64-encodings.h"
 
 static void usage(void) {
     puts("Usage: cg-termux --source FILE --assembly FILE [--object FILE] [--cdir FILE] [--link --output ELF] [--link-arg ARG ...]");
@@ -176,9 +177,9 @@ static int emit_object(const char *path, uint32_t value) {
     uint32_t words[3];
     size_t count = 0;
     uint32_t lo = value & 0xffffu, hi = (value >> 16) & 0xffffu;
-    words[count++] = 0x52800000u | (lo << 5);
-    if (hi) words[count++] = 0x72a00000u | (hi << 5) | (1u << 21);
-    words[count++] = 0xd65f03c0u;
+    words[count++] = CG_A64_MOVZ_W(rd, lo);
+    if (hi) words[count++] = CG_A64_MOVK_W(rd, 1u, hi);
+    words[count++] = CG_A64_RET(30u);
     return emit_words_object(path, words, count);
 }
 
@@ -195,17 +196,17 @@ static int assemble_file(const char *assembly, const char *object) {
         int fields = sscanf(line, "%15s %15[^,], %31[^,], %31s", mnemonic, reg, imm, shift);
         uint32_t word = 0;
         if (!strcmp(mnemonic, "ret")) {
-            word = 0xd65f03c0u;
+            word = CG_A64_RET(30u);
         } else if ((!strcmp(mnemonic, "movz") || !strcmp(mnemonic, "movk")) && fields >= 3 &&
                    !strcmp(reg, "w0")) {
             char *end = NULL; unsigned long v;
             if (imm[0] != '#') { free(src); return -1; }
             errno = 0; v = strtoul(imm + 1, &end, 0);
             if (errno || !end || *end || v > 65535u) { free(src); return -1; }
-            if (!strcmp(mnemonic, "movz")) word = 0x52800000u | ((uint32_t)v << 5);
+            if (!strcmp(mnemonic, "movz")) word = CG_A64_MOVZ_W(0u, (uint32_t)v);
             else {
                 if (!strstr(line, "lsl #16") && !strstr(line, "lsl#16")) { free(src); return -1; }
-                word = 0x72a00000u | ((uint32_t)v << 5) | (1u << 21);
+                word = CG_A64_MOVK_W(0u, 1u, (uint32_t)v);
             }
         } else { fprintf(stderr, "cg-as: unsupported instruction: %s\n", line); free(src); return -1; }
         if (count == sizeof(words)/sizeof(words[0])) { free(src); return -1; }
