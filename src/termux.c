@@ -140,3 +140,49 @@ static int link_elf(const char *compiler, const char *assembly, const char *outp
     return WIFEXITED(status) && WEXITSTATUS(status) == 0 ? 0 : -1;
 }
 
+
+int main(int argc, char **argv) {
+    const char *source = NULL, *assembly = NULL, *compiler = getenv("CC");
+    const char *output = NULL, *cdir = NULL;
+    char *link_args[128];
+    int link_argc = 0, link = 0;
+    if (!compiler || !*compiler) compiler = "clang";
+    for (int i = 1; i < argc; ++i) {
+        if (!strcmp(argv[i], "--help") || !strcmp(argv[i], "-h")) { usage(); return 0; }
+        if (!strcmp(argv[i], "--link")) { link = 1; continue; }
+        if (!strcmp(argv[i], "--link-arg") && i + 1 < argc) {
+            if (link_argc == 128) return 2;
+            link_args[link_argc++] = argv[++i]; continue;
+        }
+        if (i + 1 < argc && (!strcmp(argv[i], "--source") ||
+            !strcmp(argv[i], "--assembly") || !strcmp(argv[i], "--output") ||
+            !strcmp(argv[i], "--cdir"))) {
+            const char *key = argv[i++], *val = argv[i];
+            if (!strcmp(key, "--source")) source = val;
+            else if (!strcmp(key, "--assembly")) assembly = val;
+            else if (!strcmp(key, "--output")) output = val;
+            else cdir = val;
+        } else { fprintf(stderr, "cg-termux: invalid argument %s\\n", argv[i]); return 2; }
+    }
+    if (!source || !assembly || (link && !output)) { usage(); return 2; }
+    char *text = read_file(source);
+    if (!text) return 1;
+    uint32_t value;
+    if (parse_return(text, &value)) {
+        fprintf(stderr, "%s: unsupported MiniC syntax; expected int main(void) { return signed-int-literal; }\\n", source);
+        free(text); return 1;
+    }
+    free(text);
+    if (emit(assembly, value)) return 1;
+    if (cdir && emit_cdir(cdir, source, value)) {
+        fprintf(stderr, "cg-termux: failed to serialize CDIR\\n"); return 1;
+    }
+    printf("generated Termux AArch64 assembly: %s (return value %d)\\n", assembly, (int32_t)value);
+    if (link) {
+        if (link_elf(compiler, assembly, output, link_args, link_argc)) {
+            fprintf(stderr, "cg-termux: native Termux link failed\\n"); return 1;
+        }
+        printf("linked native Termux executable: %s\\n", output);
+    }
+    return 0;
+}
