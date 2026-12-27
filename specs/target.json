@@ -1,0 +1,9 @@
+{
+  "triple": "x86_64-pc-linux-gnu",
+  "os": "linux",
+  "architecture": "x86_64",
+  "object_format": "elf",
+  "assembler": "GNU as",
+  "linker_driver": "cc",
+  "assembler_syntax": "att"
+}
