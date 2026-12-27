@@ -1,0 +1,15 @@
+compiler Android_AArch64_MiniC {
+    source_language: minic;
+    target: android_aarch64;
+    optimization: none;
+    pipeline: [
+        parse_translation_unit,
+        validate_subset,
+        lower_to_cdir,
+        lower_cdir_to_aarch64,
+        emit_assembly,
+        assemble_and_link
+    ];
+    reject_unsupported_syntax: true;
+    preserve_source_evaluation_order: true;
+}
