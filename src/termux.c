@@ -12,7 +12,9 @@
 
 static void usage(void) {
     puts("Usage: cg-termux --source FILE --assembly FILE [--object FILE] [--cdir FILE] [--link --output ELF] [--link-arg ARG ...]");
-    puts("  or: cg-termux --assemble FILE --object FILE");\n    puts("The native assembler accepts the initial MOVZ/MOVK/RET A64 subset.");\n    puts("Linking uses $CC (default: clang) from the current Termux environment.");
+    puts("  or: cg-termux --assemble FILE --object FILE");
+    puts("The native assembler accepts the initial MOVZ/MOVK/RET A64 subset.");
+    puts("Linking uses $CC (default: clang) from the current Termux environment.");
 }
 static char *read_file(const char *path) {
     FILE *f = fopen(path, "rb");
