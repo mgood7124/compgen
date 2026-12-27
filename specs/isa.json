@@ -1,0 +1,6 @@
+{
+  "name": "x86-64",
+  "instruction_set": "x86-64-baseline",
+  "integer_width": 64,
+  "return_instruction": "ret"
+}
