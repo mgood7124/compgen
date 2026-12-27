@@ -1,0 +1,8 @@
+{
+  "name": "CompGen native debugger",
+  "os_backend": "linux-ptrace",
+  "architecture": "x86_64",
+  "control_api": "ptrace",
+  "capabilities": ["attach", "continue", "single-step", "register-read", "detach"],
+  "debug_info": "none-in-bootstrap"
+}
