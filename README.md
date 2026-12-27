@@ -50,3 +50,27 @@ See [docs/design.md](docs/design.md), [ROADMAP.md](ROADMAP.md), and `specs/termu
 ## Non-optimizing policy
 
 Only transformations required for correct lowering and ABI compliance are allowed. No constant folding, dead-code elimination, common-subexpression elimination, inlining, loop transformations, instruction scheduling or performance-driven register allocation.
+
+
+## Native Termux bootstrap driver
+
+A first native Termux driver is available as `build/cg-termux`. It builds on the device with the Termux host compiler and uses `$CC` (default `clang`) for the **bootstrap link step**, so the system compiler driver supplies Termux CRT objects, Bionic and dynamic-loader details. It does not invoke or require the NDK.
+
+```sh
+pkg install clang make pkg-config json-c binutils
+make
+build/cg-termux --source examples/android-aarch64/hello.c \
+  --assembly build/hello.S --cdir build/hello.cdir.json
+build/cg-termux --source examples/android-aarch64/hello.c \
+  --assembly build/hello-link.S --link --output build/hello
+```
+
+Pass additional linker arguments as repeated `--link-arg` options, for example:
+
+```sh
+build/cg-termux --source examples/android-aarch64/hello.c \
+  --assembly build/hello.S --link --output build/hello \
+  --link-arg=-lm
+```
+
+The current driver accepts only the return-literal MiniC example. The bootstrap linker delegation is temporary: the project still needs its generated ELF assembler/object writer/linker before it meets the full generated-toolchain goal. The system C library and installed shared libraries remain external platform dependencies and are linked, not reimplemented. Run `make test-termux` for the host-side smoke test. Device execution and integration have not yet been verified here.
