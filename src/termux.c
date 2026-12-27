@@ -178,8 +178,8 @@ static int emit_object(const char *path, uint32_t value) {
     const uint32_t rd = 0u;
     size_t count = 0;
     uint32_t lo = value & 0xffffu, hi = (value >> 16) & 0xffffu;
-    words[count++] = CG_A64_MOVZ_W(rd, lo);
-    if (hi) words[count++] = CG_A64_MOVK_W(rd, 1u, hi);
+    words[count++] = CG_A64_MOVZ_W(lo, rd);
+    if (hi) words[count++] = CG_A64_MOVK_W(1u, hi, rd);
     words[count++] = CG_A64_RET(30u);
     return emit_words_object(path, words, count);
 }
@@ -204,10 +204,10 @@ static int assemble_file(const char *assembly, const char *object) {
             if (imm[0] != '#') { free(src); return -1; }
             errno = 0; v = strtoul(imm + 1, &end, 0);
             if (errno || !end || *end || v > 65535u) { free(src); return -1; }
-            if (!strcmp(mnemonic, "movz")) word = CG_A64_MOVZ_W(0u, (uint32_t)v);
+            if (!strcmp(mnemonic, "movz")) word = CG_A64_MOVZ_W((uint32_t)v, 0u);
             else {
                 if (!strstr(line, "lsl #16") && !strstr(line, "lsl#16")) { free(src); return -1; }
-                word = CG_A64_MOVK_W(0u, 1u, (uint32_t)v);
+                word = CG_A64_MOVK_W(1u, (uint32_t)v, 0u);
             }
         } else { fprintf(stderr, "cg-as: unsupported instruction: %s\n", line); free(src); return -1; }
         if (count == sizeof(words)/sizeof(words[0])) { free(src); return -1; }
