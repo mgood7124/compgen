@@ -1,62 +1,60 @@
 # Roadmap
 
-## Phase 0 — Linux bootstrap (existing, limited)
+## Phase 0 — Bootstrap infrastructure
 
 - [x] C generator skeleton and JSON spec loader.
-- [x] Tiny MiniC return-literal compiler for Linux x86-64.
+- [x] Tiny MiniC return-literal compiler prototype.
 - [x] Non-optimizing policy guard.
-- [x] ptrace-based debugger proof of concept.
-- [ ] Execute and record the smoke test in CI.
+- [x] Linux ptrace debugger proof of concept.
+- [ ] Execute and record smoke tests in CI.
 
-## Phase 1 — Android AArch64 target definition
+## Phase 1 — Native Termux AArch64 target
 
-- [x] Establish Android AArch64 target, ELF, API-level and AAPCS64 authoring definitions.
-- [x] Define a small C-subset grammar and initial ISA/ABI/debugger declarations.
+- [ ] Establish Termux-native ELF, ABI, dynamic loader and system-library target definition.
+- [ ] Remove NDK assumptions from the primary target and build/test path.
+- [ ] Discover system include/library/startup paths from Termux environment and pkg-config.
 - [ ] Implement TOML, EBNF and CGDL parsers.
-- [ ] Define and implement the versioned canonical CompGen Definition IR (CDIR).
-- [ ] Add deterministic JSON CDIR serialization/deserialization and schema validation.
-- [ ] Add import resolution, diagnostics, source locations and dependency graph validation.
+- [ ] Define typed CDIR, deterministic JSON serialization/deserialization and schema validation.
+- [ ] Add imports, source locations, diagnostics and dependency validation.
 
-## Phase 2 — First Android C vertical slice
+## Phase 2 — Compiler front end and object generation
 
-- [ ] NDK discovery and toolchain configuration (clang, llvm-as/llvm-mc where applicable, ld.lld, llvm-ar).
-- [ ] Parse translation unit containing `int main(void) { return constant; }`.
-- [ ] Generate AArch64 assembly using declarative instruction/register definitions.
-- [ ] Link an Android PIE ELF with the correct interpreter, ABI and minimum API level.
-- [ ] Run on Android ARM64 emulator/device and verify exit status.
-- [ ] Add reproducible integration tests using a pinned NDK/API level.
+- [ ] Parse a documented MiniC subset with typed AST/CDIR.
+- [ ] Generate AArch64 machine instructions from ISA/register specifications.
+- [ ] Generate ELF64 relocatable objects and relocation records.
+- [ ] Implement symbol tables, sections, string/symbol tables and diagnostics.
+- [ ] Add ABI-conforming stack frames, calls, parameters and returns.
+- [ ] Keep code generation deterministic and non-optimizing.
 
-## Phase 3 — Useful MiniC
+## Phase 3 — Native linker and system libraries
 
-- [ ] Scalar types, conversions, expressions and local variables.
-- [ ] Function calls, parameters, stack frames and calling convention.
-- [ ] Control flow and labels.
-- [ ] Pointers, arrays and strings.
-- [ ] Diagnostics and source mapping.
-- [ ] No optimizer: explicitly test that generated instruction order follows the specified lowering rules.
+- [ ] Implement ELF symbol resolution and supported AArch64 relocations.
+- [ ] Support static archives and shared-library dependencies.
+- [ ] Read system startup objects and link against installed Termux libc and other shared libraries.
+- [ ] Resolve default search paths from Termux environment/configuration; never hardcode a prefix.
+- [ ] Support conventional include/library flags and pkg-config metadata.
+- [ ] Generate native PIE executables with correct ELF interpreter and dynamic section.
+- [ ] Test execution and dynamic loading on Termux AArch64.
 
-## Phase 4 — Native debugging
+## Phase 4 — Remaining generated tools
 
-- [ ] Emit symbols and line/source mapping.
-- [ ] Integrate Android lldb-server remote transport for device/emulator debugging.
-- [ ] Generate target register descriptions and breakpoint/watchpoint capabilities from specs.
-- [ ] Implement debugger core: process/thread model, register access, memory access, breakpoints, stepping and backtraces.
-- [ ] Add DWARF emission/reading and validate against LLDB.
-- [ ] Replace external debugger dependencies only when the generated debugger reaches feature parity for the supported subset.
+- [ ] Generate assembler from ISA definitions.
+- [ ] Generate archive, symbol, object inspection and disassembly utilities.
+- [ ] Define staged self-hosting bootstrap and reproducible rebuild tests.
+- [ ] Do not make external assembler/linker wrappers the final generated tools.
 
-## Phase 5 — Generated toolchain components
+## Phase 5 — Native debugger
 
-- [ ] Generate assembler encoder from ISA definitions.
-- [ ] Generate ELF object writer and relocation handling.
-- [ ] Generate static linker for the supported Android ELF subset.
-- [ ] Generate archive and symbol utilities.
-- [ ] Generate runtime/startup objects from ABI and runtime definitions.
-- [ ] Keep host tools separate from target artifacts.
+- [ ] Emit symbols and source/line mapping; add DWARF support.
+- [ ] Implement process/thread control using Termux-available OS interfaces.
+- [ ] Generate register descriptions and breakpoint/watchpoint capabilities from specs.
+- [ ] Implement register/memory access, breakpoints, stepping and backtraces.
+- [ ] Test ptrace behavior on real Termux devices and document SELinux/kernel restrictions.
 
-## Non-goals for the first release
+## Non-goals
 
 - Optimizing compiler passes.
-- Full ISO C conformance or libc reimplementation.
-- Android Java/Kotlin compilation.
-- C++.
-- Supporting multiple architectures before Android AArch64 is useful and tested.
+- Implementing or bundling libc, a dynamic loader, or replacement system libraries.
+- NDK cross compilation as the primary target.
+- Full ISO C conformance in the first release.
+- C++ or additional architectures before the native AArch64 target is useful.
