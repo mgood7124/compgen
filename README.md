@@ -88,3 +88,14 @@ build/cg-termux --link-objects \
 ```
 
 This mode accepts multiple `--input-object` arguments. It uses the Termux compiler driver as the platform-linker interface so the installed Termux CRT objects, Bionic libc, dynamic loader and shared libraries are selected by the native environment. It does not yet implement ELF symbol resolution or relocation processing itself; the standalone generated static/dynamic linker remains a separate roadmap item. The native object-link smoke test is enabled on an actual Termux AArch64 device.
+
+
+### Standalone AArch64 relocation pass
+
+The bootstrap build now also produces `build/cg-ld-reloc`. It validates an ELF64 little-endian AArch64 relocatable object and applies same-section, locally-resolved `R_AARCH64_CALL26` relocations in-place in a copied object. Undefined calls remain represented as relocation entries for the eventual system or generated final linker. The pass checks instruction opcode, alignment and the signed 26-bit branch range; unsupported relocation forms are rejected rather than silently misprocessed.
+
+```sh
+build/cg-ld-reloc input.o relocated.o
+```
+
+This is an initial relocation pass, not yet a multi-object symbol resolver or final ELF executable linker.
