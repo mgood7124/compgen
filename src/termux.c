@@ -226,7 +226,8 @@ static int emit_object(const char *path, uint32_t value) {
 static int assemble_file(const char *assembly, const char *object) {
     char *src = read_file(assembly);
     if (!src) return -1;
-    uint32_t words[65536]; size_t count = 0;\n    A64Relocation relocs[4096]; size_t reloc_count = 0;
+    uint32_t words[65536]; size_t count = 0;
+    A64Relocation relocs[4096]; size_t reloc_count = 0;
     char *save = NULL;
     for (char *line = strtok_r(src, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         while (*line == ' ' || *line == '\t' || *line == '\r') ++line;
@@ -269,7 +270,9 @@ static int assemble_file(const char *assembly, const char *object) {
     }
     free(src);
     if (!count) return -1;
-    int result = emit_words_object(object, words, count, relocs, reloc_count);\n    for (size_t i = 0; i < reloc_count; ++i) free((void *)relocs[i].symbol);\n    return result;
+    int result = emit_words_object(object, words, count, relocs, reloc_count);
+    for (size_t i = 0; i < reloc_count; ++i) free((void *)relocs[i].symbol);
+    return result;
 }
 
 static int link_elf(const char *compiler, const char *assembly, const char *output,
