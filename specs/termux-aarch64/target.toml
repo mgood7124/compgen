@@ -10,6 +10,9 @@ cross_compilation = false
 
 [abi]
 definition = "abi.cgdl"
+isa_definition = "isa.cgdl"
+language_grammar = "language.ebnf"
+debugger_definition = "debugger.cgdl"
 calling_convention = "aapcs64"
 data_model = "lp64"
 
