@@ -11,19 +11,19 @@ architecture AArch64_Termux {
 
     instruction MOVZ_W {
         operands: [gpr32, imm16, shift2];
-        encoding_class: move_wide_immediate;
+        encoding: 0x52800000 | (imm16 << 5) | rd;
         effects: [write(operand0)];
     }
 
     instruction MOVK_W {
         operands: [gpr32, imm16, shift2];
-        encoding_class: move_wide_immediate_keep;
+        encoding: 0x72800000 | (hw << 21) | (imm16 << 5) | rd;
         effects: [read(operand0), write(operand0)];
     }
 
     instruction RET {
         operands: [gpr64];
-        encoding: 0xd65f0000 | (operand0 << 5) | 0x1f;
+        encoding: 0xd65f0000 | (rn << 5);
         effects: [control_flow(return)];
     }
 
