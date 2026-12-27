@@ -1,0 +1,26 @@
+(* CompGen MiniC: deliberately small initial C subset. *)
+translation-unit = { function-definition } ;
+function-definition = type-specifier, identifier, "(", [ parameter-list ], ")", compound-statement ;
+parameter-list = parameter, { ",", parameter } ;
+parameter = type-specifier, identifier ;
+type-specifier = "void" | "char" | "int" | "unsigned", [ "int" ] | "long", [ "int" ] ;
+compound-statement = "{", { declaration | statement }, "}" ;
+declaration = type-specifier, identifier, [ "=", expression ], ";" ;
+statement = compound-statement
+          | "return", [ expression ], ";"
+          | "if", "(", expression, ")", statement, [ "else", statement ]
+          | "while", "(", expression, ")", statement
+          | "for", "(", [ expression ], ";", [ expression ], ";", [ expression ], ")", statement
+          | expression, ";" ;
+expression = assignment ;
+assignment = logical-or, [ "=", assignment ] ;
+logical-or = logical-and, { "||", logical-and } ;
+logical-and = equality, { "&&", equality } ;
+equality = relational, { ("==" | "!="), relational } ;
+relational = additive, { ("<" | ">" | "<=" | ">="), additive } ;
+additive = multiplicative, { ("+" | "-"), multiplicative } ;
+multiplicative = unary, { ("*" | "/" | "%"), unary } ;
+unary = [ "+" | "-" | "!" | "~" ], primary ;
+primary = integer-literal | identifier | "(", expression, ")" ;
+integer-literal = digit, { digit } ;
+identifier = letter, { letter | digit | "_" } ;

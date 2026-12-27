@@ -1,0 +1,13 @@
+[project]
+name = "compgen-android-aarch64"
+definition_version = 1
+language = "minic"
+target = "android-aarch64"
+
+[serialization]
+format = "json"
+schema = "../serialization/cdir.schema.json"
+deterministic = true
+
+[build]
+optimizations = false

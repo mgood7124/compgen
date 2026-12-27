@@ -1,48 +1,49 @@
 # CompGen
 
-CompGen is a specification-driven compiler and native toolchain generator. The generator is written in C; language, target, ABI, ISA and debugger behaviour is described by files under `specs/`.
+CompGen is a specification-driven compiler and native toolchain generator. Its authored inputs are definition/specification files; JSON is the **serialization and interchange format** for the canonical CompGen Definition IR (CDIR), not the preferred authoring language.
 
-## Bootstrap implementation
+## First target: Android AArch64
 
-This initial executable vertical slice includes:
-- JSON specification loading and validation.
-- A MiniC compiler for `int main() { return INTEGER; }`.
-- Direct GNU assembler output for Linux x86-64 / System V AMD64.
-- An explicit non-optimizing pipeline: no constant folding, DCE, inlining, scheduling or optimizer IR.
-- A Linux `ptrace(2)` debugger foundation: attach, continue, single-step, register display and detach.
-- Smoke tests and an example.
+The first implementation target is Android on AArch64 (ARM64), using the Android NDK toolchain for bootstrap assembly/linking while CompGen grows its own generated toolchain components. Target details are explicit: Android ELF, AAPCS64, Android API level, linker/runtime requirements and debugger transport.
 
-This is not yet a general-purpose C compiler, a generated assembler/linker, or a complete DWARF debugger. Assembly and linking are delegated to GNU binutils via the system `cc` driver.
+The initial language is a deliberately small, non-optimizing C subset ("MiniC"). The first vertical slice should compile and link a C source file for Android ARM64, then run it on an ARM64 device or emulator.
 
-## Build
+### Initial C subset
 
-Requirements: Linux x86-64, C11 compiler, GNU make, GNU binutils, and `json-c` development headers/library.
+The first milestones support, in order:
+
+1. Integer types: `int`, `unsigned int`, `long`, `unsigned long`, `char`.
+2. Function definitions and calls; `main(void)` and arguments.
+3. Local scalar variables, assignment and block scope.
+4. Integer expressions and explicit C integer conversions.
+5. `if`, `while`, `for`, `return`.
+6. Pointers, arrays and strings.
+7. A small, documented subset of declarations and headers.
+
+Unsupported syntax must produce diagnostics rather than silently miscompile. Floating point, variadic functions, preprocessor compatibility, full hosted C, and C++ are out of scope for the first slice.
+
+## Design rules
+
+- Authored definitions use suitable formats: TOML for project/target configuration, EBNF for grammar, and CGDL for typed semantic, IR, ISA, ABI and debugger declarations.
+- Parsers lower those inputs into a versioned, typed CDIR.
+- JSON serialization of CDIR is deterministic, schema-versioned, and suitable for caching, interchange and tooling. It is not the source of truth.
+- No optimization passes. The pipeline preserves source evaluation order and emits straightforward code.
+- Target-specific facts live in target definitions; generator code provides generic mechanisms, not hidden language policy.
+- The native debugger is part of the generated toolchain. Android's LLDB remote protocol / lldb-server is the initial integration boundary; a self-hosted debugger backend can replace it incrementally.
+
+## Current bootstrap status
+
+The earlier bootstrap is a Linux x86-64 proof of concept with a tiny MiniC parser, GNU assembly output and a ptrace debugger foundation. It is **not** an Android compiler and does not yet implement the authoring formats/CDIR design described above. The Android files added here establish the target and language design; they do not claim that Android code generation is already working.
+
+See [docs/design.md](docs/design.md), [ROADMAP.md](ROADMAP.md), and the starter authoring files under `specs/android-aarch64/`.
+
+## Linux bootstrap (legacy)
+
+The current C bootstrap still requires C11, GNU make, GNU binutils and json-c. Build and test it with:
 
 ```sh
 make
 make test
 ```
 
-## Use
-
-```sh
-./build/compgen --spec-dir specs --check
-./build/compgen --spec-dir specs --source examples/hello.mc --output build/hello.s
-cc -no-pie build/hello.s -o build/hello
-./build/cgdb --help
-```
-
-The example language accepts one no-argument entry function returning a signed 32-bit integer literal. Unsupported syntax is rejected with a diagnostic.
-
-## Specification files
-
-- `language.json`: language identity and entry function.
-- `grammar.json`: accepted function and return statement forms.
-- `semantics.json`: evaluation and statement ordering.
-- `compiler.json`: pipeline and mandatory optimization policy.
-- `target.json`: OS, architecture, object format and external toolchain.
-- `isa.json`: instruction conventions.
-- `abi.json`: entry symbol and return register.
-- `debugger.json`: native process-control backend and capabilities.
-
-The compiler checks the architecture/OS and refuses a spec that enables optimization. See [ROADMAP.md](ROADMAP.md) for the staged expansion plan.
+Its current executable only accepts the original Linux x86-64 JSON specs. Do not pass the Android authoring files to that executable yet.

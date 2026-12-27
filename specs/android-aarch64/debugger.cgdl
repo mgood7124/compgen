@@ -1,0 +1,33 @@
+debugger Android_AArch64 {
+    transport: lldb_remote_serial;
+    server: lldb_server;
+
+    process_control {
+        attach: required;
+        launch: required;
+        continue: required;
+        single_step: required;
+        detach: required;
+    }
+
+    registers {
+        general: [x0..x30, sp, pc, pstate];
+        vector: [v0..v31];
+        register_width: 64;
+    }
+
+    breakpoints {
+        software: required;
+        hardware: optional;
+    }
+
+    memory {
+        read: required;
+        write: required;
+    }
+
+    symbols {
+        format: dwarf;
+        line_tables: required;
+    }
+}

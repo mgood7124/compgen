@@ -1,0 +1,46 @@
+architecture AArch64 {
+    instruction_set: A64;
+    baseline: armv8_a;
+    register_width: 64;
+
+    register_bank general_purpose {
+        registers: [x0..x30, sp];
+        zero_register: xzr;
+    }
+
+    instruction MOV_X {
+        operands: [gpr64, gpr64];
+        encoding_class: data_processing_register;
+        effects: [write(operand0), read(operand1)];
+    }
+
+    instruction MOVZ_X {
+        operands: [gpr64, imm16, shift2];
+        encoding_class: move_wide_immediate;
+        effects: [write(operand0)];
+    }
+
+    instruction ADD_X_IMM {
+        operands: [gpr64, gpr64, imm12, shift1];
+        encoding_class: add_sub_immediate;
+        effects: [write(operand0), read(operand1)];
+    }
+
+    instruction SUB_X_IMM {
+        operands: [gpr64, gpr64, imm12, shift1];
+        encoding_class: add_sub_immediate;
+        effects: [write(operand0), read(operand1)];
+    }
+
+    instruction BL {
+        operands: [symbol];
+        encoding_class: branch_with_link;
+        effects: [write(x30), control_flow(call)];
+    }
+
+    instruction RET {
+        operands: [gpr64];
+        encoding_class: branch_register;
+        effects: [control_flow(return)];
+    }
+}

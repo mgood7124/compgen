@@ -1,0 +1,24 @@
+[target]
+name = "android-aarch64"
+os = "android"
+architecture = "aarch64"
+endianness = "little"
+object_format = "elf64"
+binary_kind = "pie"
+minimum_api = 28
+
+[abi]
+definition = "abi.cgdl"
+
+[isa]
+definition = "isa.cgdl"
+
+[debugger]
+definition = "debugger.cgdl"
+
+[bootstrap]
+toolchain = "android-ndk"
+compiler = "clang"
+assembler = "llvm-mc"
+linker = "ld.lld"
+archive = "llvm-ar"

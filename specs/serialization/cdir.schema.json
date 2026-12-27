@@ -1,0 +1,58 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://compgen.dev/schema/cdir-1.schema.json",
+  "title": "CompGen Definition IR",
+  "description": "Serialized canonical IR. Authored TOML, EBNF and CGDL are parsed and validated before producing this representation.",
+  "type": "object",
+  "required": ["schema_version", "project", "target", "definitions"],
+  "properties": {
+    "schema_version": { "const": 1 },
+    "project": {
+      "type": "object",
+      "required": ["name", "language"],
+      "properties": {
+        "name": { "type": "string", "minLength": 1 },
+        "language": { "type": "string", "minLength": 1 }
+      },
+      "additionalProperties": false
+    },
+    "target": {
+      "type": "object",
+      "required": ["os", "architecture", "endianness", "object_format", "abi", "minimum_api"],
+      "properties": {
+        "os": { "const": "android" },
+        "architecture": { "const": "aarch64" },
+        "endianness": { "const": "little" },
+        "object_format": { "const": "elf64" },
+        "abi": { "type": "string" },
+        "minimum_api": { "type": "integer", "minimum": 21 }
+      },
+      "additionalProperties": false
+    },
+    "definitions": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["id", "kind", "attributes", "origin"],
+        "properties": {
+          "id": { "type": "string", "minLength": 1 },
+          "kind": { "type": "string", "minLength": 1 },
+          "attributes": { "type": "object" },
+          "origin": {
+            "type": "object",
+            "required": ["file", "line", "column"],
+            "properties": {
+              "file": { "type": "string" },
+              "line": { "type": "integer", "minimum": 1 },
+              "column": { "type": "integer", "minimum": 1 }
+            },
+            "additionalProperties": false
+          }
+        },
+        "additionalProperties": false
+      }
+    },
+    "extensions": { "type": "object" }
+  },
+  "additionalProperties": false
+}
