@@ -74,3 +74,17 @@ build/cg-termux --source examples/android-aarch64/hello.c \
 ```
 
 The driver now writes a native ELF64 little-endian AArch64 relocatable object (`ET_REL`) directly, including `.text`, `.symtab`, `.strtab` and `.shstrtab`; it does not call an external assembler for the compiler-generated subset. The same executable exposes an initial native assembler mode (`--assemble FILE --object FILE`) for the `MOVZ W0`, `MOVK W0, LSL #16` and `RET` instruction subset. The instruction bit encodings are now authored in `specs/termux-aarch64/isa.cgdl`; `tools/gen-a64-encodings.py` validates the restricted encoding expressions and generates C macros as a build dependency. The assembler and compiler object writer consume those generated macros, rather than duplicating instruction constants in C. This assembler parses the emitted A64 syntax and writes an ELF object without invoking a host assembler. It currently supports the MOVZ/MOVK/RET subset plus external `bl symbol` references, emitted as ELF64 `SHT_RELA` entries using `R_AARCH64_CALL26` and undefined global symbols. Labels and directives are currently accepted only as ignorable assembly structure; general AArch64 syntax, relocation families and expression evaluation are not implemented. The compiler still accepts only the return-literal MiniC example, and final executable linking is temporarily delegated to the Termux compiler driver. The generated static/dynamic linker remains future work. The system C library and installed shared libraries remain external platform dependencies and are linked, not reimplemented. Run `make test-termux` for the host-side smoke test. Device execution and integration have not yet been verified here.
+
+
+### Linking generated ELF objects
+
+On a native Termux AArch64 installation, one or more generated relocatable objects can be linked into a normal PIE executable:
+
+```sh
+build/cg-termux --link-objects \
+  --input-object build/termux-smoke.o \
+  --output build/termux-object-link \
+  --link-arg -lm
+```
+
+This mode accepts multiple `--input-object` arguments. It uses the Termux compiler driver as the platform-linker interface so the installed Termux CRT objects, Bionic libc, dynamic loader and shared libraries are selected by the native environment. It does not yet implement ELF symbol resolution or relocation processing itself; the standalone generated static/dynamic linker remains a separate roadmap item. The native object-link smoke test is enabled on an actual Termux AArch64 device.
