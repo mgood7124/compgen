@@ -172,6 +172,15 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     free(image); return failed ? -1 : 0;
 }
 
+static int emit_object(const char *path, uint32_t value) {
+    uint32_t words[3];
+    size_t count = 0;
+    uint32_t lo = value & 0xffffu, hi = (value >> 16) & 0xffffu;
+    words[count++] = 0x52800000u | (lo << 5);
+    if (hi) words[count++] = 0x72a00000u | (hi << 5) | (1u << 21);
+    words[count++] = 0xd65f03c0u;
+    return emit_words_object(path, words, count);
+}
 
 static int assemble_file(const char *assembly, const char *object) {
     char *src = read_file(assembly);
@@ -252,10 +261,14 @@ int main(int argc, char **argv) {
             else if (!strcmp(key, "--assembly")) assembly = val;
             else if (!strcmp(key, "--output")) output = val;
             else if (!strcmp(key, "--cdir")) cdir = val;
-            else if (!strcmp(key, "--object")) object = val;\n            else assemble = val;
+            else assemble = val;
         } else { fprintf(stderr, "cg-termux: invalid argument %s\\n", argv[i]); return 2; }
     }
-    if (assemble) { if (!object || source || assembly || link) { usage(); return 2; } return assemble_file(assemble, object) ? 1 : 0; }\n    if (!source || !assembly || (link && !output)) { usage(); return 2; }
+    if (assemble) {
+        if (!object || source || assembly || link) { usage(); return 2; }
+        return assemble_file(assemble, object) ? 1 : 0;
+    }
+    if (!source || !assembly || (link && !output)) { usage(); return 2; }
     char *text = read_file(source);
     if (!text) return 1;
     uint32_t value;
