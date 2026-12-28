@@ -387,18 +387,15 @@ static int assemble_file(const char *assembly, const char *object) {
             if (!labels[label_count].name) { free(src); return -1; }
             labels[label_count].offset = (uint32_t)(count * 4u);
             ++label_count;
-            /* Also record as a text symbol for the ELF symbol table. */
-            if (text_sym_count < 4096u) {
-                text_syms[text_sym_count].name = labels[label_count - 1].name;
-                text_syms[text_sym_count].offset = labels[label_count - 1].offset;
-                text_syms[text_sym_count].size = 0;
-                int is_global = 0;
-                for (size_t g = 0; g < global_count; ++g)
-                    if (!strcmp(global_names[g], line)) { is_global = 1; break; }
-                text_syms[text_sym_count].binding = is_global ? STB_GLOBAL : STB_LOCAL;
-                text_syms[text_sym_count].type = is_global ? STT_FUNC : STT_NOTYPE;
-                ++text_sym_count;
-            }
+            /* Binding is assigned after parsing so .global/.globl works
+               regardless of whether it appears before or after the label. */
+            if (text_sym_count == 4096u) { free(src); return -1; }
+            text_syms[text_sym_count].name = labels[label_count - 1].name;
+            text_syms[text_sym_count].offset = labels[label_count - 1].offset;
+            text_syms[text_sym_count].size = 0;
+            text_syms[text_sym_count].binding = STB_LOCAL;
+            text_syms[text_sym_count].type = STT_NOTYPE;
+            ++text_sym_count;
             continue;
         }
         char mnemonic[16] = {0}, reg[256] = {0}, imm[32] = {0}, shift[32] = {0};
@@ -464,6 +461,32 @@ static int assemble_file(const char *assembly, const char *object) {
             ++external_count;
         }
     }
+    /* Apply exports after parsing: assembler directives are not required to
+       precede their labels. Reject misspelled/undefined export names. */
+    for (size_t g = 0; g < global_count; ++g) {
+        size_t i;
+        for (i = 0; i < text_sym_count; ++i)
+            if (!strcmp(global_names[g], text_syms[i].name)) break;
+        if (i == text_sym_count) {
+            fprintf(stderr, "cg-as: exported symbol has no label: %s\\n", global_names[g]);
+            for (size_t k = 0; k < reloc_count; ++k) free((void *)relocs[k].symbol);
+            for (size_t k = 0; k < label_count; ++k) free(labels[k].name);
+            for (size_t k = 0; k < global_count; ++k) free(global_names[k]);
+            return -1;
+        }
+        text_syms[i].binding = STB_GLOBAL;
+        text_syms[i].type = STT_FUNC;
+    }
+    /* Reject duplicate export declarations rather than silently emitting them. */
+    for (size_t g = 0; g < global_count; ++g)
+        for (size_t h = 0; h < g; ++h)
+            if (!strcmp(global_names[g], global_names[h])) {
+                fprintf(stderr, "cg-as: duplicate export declaration: %s\\n", global_names[g]);
+                for (size_t k = 0; k < reloc_count; ++k) free((void *)relocs[k].symbol);
+                for (size_t k = 0; k < label_count; ++k) free(labels[k].name);
+                for (size_t k = 0; k < global_count; ++k) free(global_names[k]);
+                return -1;
+            }
     /* ELF requires all local symbols to precede global/weak symbols. */
     size_t local_count = 0;
     for (size_t i = 0; i < text_sym_count; ++i)
