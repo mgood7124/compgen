@@ -5,7 +5,6 @@ byte_order = "little"
 stack_limit = 256
 local_limit = 256
 instruction_limit = 1000000
-instruction_limit = 1000000
 entry_point = 0
 
 [container]
