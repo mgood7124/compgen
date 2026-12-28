@@ -116,3 +116,30 @@ Stage only intended files. Do not use `git add .` blindly if generated artifacts
 ## Recommended first prompt
 
 Ask Kilo to inspect the current branch, working tree, roadmap, specifications, source, tests, Makefile, and CI. Have it reconcile roadmap checkboxes against existing implementation and test evidence, then implement the next small unfinished milestone. The current concrete priority is ELF `.data`/`.bss` sections, alignment, and correct symbol/section handling. Require tests in Ubuntu where useful and native Termux tests through `tsh` where possible, with the results reported separately. Preserve the native Termux/Bionic design.
+
+## Mandatory command-routing checklist
+Kilo's shell runs in Ubuntu proot. The repository can be visible at a Termux-looking path while commands still execute in Ubuntu. **The working-directory path does not select the execution environment.**
+
+For any operation meant to use Termux's package manager, compiler, headers, libraries, pkg-config, linker, or runtime, invoke it through tsh. Never run the command bare and assume it reached Termux.
+
+| Task | Correct command from Kilo's Ubuntu shell |
+|---|---|
+| Check Termux architecture | tsh uname -m |
+| Check Termux compiler | tsh clang --version |
+| Install Termux dependency | tsh apt install <package> |
+| Query Termux dependency flags | tsh pkg-config --cflags --libs <package> |
+| Build for native Termux | tsh make CC=clang |
+| Run native Termux test | tsh make test-termux CC=clang |
+| Execute native binary | tsh ./build/program |
+
+Ubuntu commands (no tsh) are appropriate for Git, source editing, Kilo, host-only builds, Python generators, and static analysis. Termux operations (with tsh) are mandatory for native target validation.
+
+At the start of a native build session, compare environments:
+```sh
+printf 'Ubuntu: '; uname -a
+printf 'Termux: '; tsh uname -a
+tsh sh -lc 'printf "PREFIX=%s\\n" "$PREFIX"; command -v clang; clang --version; command -v pkg-config'
+```
+Do not treat /data/data/com.termux/... in a path, compiler diagnostic, or package output as proof that a command ran in Termux. The command must have been invoked through tsh.
+
+If the bridge cannot see the current working directory, find the checkout path from Termux and verify it before use. Then run tsh sh -lc 'cd /verified/termux/path && make ...'. Never guess the path or silently replace a native build with a host build. Report Ubuntu host tests, CI tests, and on-device Termux tests separately.
