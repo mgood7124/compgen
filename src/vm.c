@@ -76,6 +76,63 @@ static int load_container(const uint8_t *file, size_t file_size,
     return 1;
 }
 
+/* Validate the complete instruction stream before execution. This prevents
+ * branches and entry points from landing in operand bytes. */
+static int verify_code(const uint8_t *code, size_t size, size_t entry) {
+    uint8_t *boundary = calloc(size, 1);
+    if (!boundary) {
+        perror("calloc");
+        return 0;
+    }
+    size_t pc = 0;
+    while (pc < size) {
+        size_t at = pc;
+        boundary[at] = 1;
+        const struct cgvm_instruction *in = decode(code[pc++]);
+        if (!in) {
+            error(at, "unknown opcode during verification");
+            free(boundary);
+            return 0;
+        }
+        if (in->operand_bytes > size - pc) {
+            error(at, "truncated operand during verification");
+            free(boundary);
+            return 0;
+        }
+        pc += in->operand_bytes;
+    }
+    if (entry >= size || !boundary[entry]) {
+        error(entry, "entry point is not an instruction boundary");
+        free(boundary);
+        return 0;
+    }
+    pc = 0;
+    while (pc < size) {
+        size_t at = pc;
+        const struct cgvm_instruction *in = decode(code[pc++]);
+        const uint8_t *operand = code + pc;
+        pc += in->operand_bytes;
+        for (size_t i = 0; i < in->semantic_count; ++i) {
+            enum cgvm_semantic semantic =
+                cgvm_semantics[in->semantic_offset + i];
+            if (semantic == CGVM_SEM_BRANCH_I16 ||
+                semantic == CGVM_SEM_BRANCH_ZERO_I16) {
+                int16_t displacement = (int16_t)(
+                    (uint16_t)operand[0] | (uint16_t)operand[1] << 8);
+                int64_t destination = (int64_t)pc + displacement;
+                if (destination < 0 || (uint64_t)destination >= size ||
+                    !boundary[(size_t)destination]) {
+                    error(at, "branch target is not an instruction boundary");
+                    free(boundary);
+                    return 0;
+                }
+            }
+        }
+    }
+    free(boundary);
+    return 1;
+}
+
 static int run(struct vm *v) {
     size_t executed = 0;
     for (;;) {
@@ -192,6 +249,10 @@ int main(int argc, char **argv) {
     const uint8_t *code;
     size_t code_size, entry;
     if (!load_container(file, file_size, &code, &code_size, &entry)) {
+        free(file);
+        return 2;
+    }
+    if (!verify_code(code, code_size, entry)) {
         free(file);
         return 2;
     }
