@@ -43,16 +43,16 @@ for definition in machine.get("operation", []):
     operand_bytes = definition.get("operand_bytes")
     control_flow = definition.get("control_flow")
     if (not isinstance(opname, str) or not opname.isidentifier()
-            or opname in operations or not isinstance(opid, int)
+            or opname in operations or type(opid) is not int
             or not 0 <= opid <= 255 or opid in operation_ids):
         raise SystemExit(f"invalid/duplicate semantic operation: {opname!r}")
-    if (not isinstance(operand_bytes, int) or operand_bytes < 0
-            or not isinstance(control_flow, bool) or not isinstance(operators, dict)):
+    if (type(operand_bytes) is not int or not 0 <= operand_bytes <= 255
+            or type(control_flow) is not bool or not isinstance(operators, dict)):
         raise SystemExit(f"invalid semantic operation contract: {opname}")
     values = set()
     for operator_name, value in operators.items():
         if (not isinstance(operator_name, str) or not operator_name.isidentifier()
-                or not isinstance(value, int) or not 0 <= value <= 255 or value in values):
+                or type(value) is not int or not 0 <= value <= 255 or value in values):
             raise SystemExit(f"invalid/duplicate operator in {opname}")
         values.add(value)
     if not operators and "operators" in definition:
@@ -96,7 +96,8 @@ for x in spec.get("instruction", []):
         raise SystemExit(f"unsupported operand description: {name}")
     if not isinstance(semantics, list) or not semantics or any(s not in semantic_defs_by_name for s in semantics):
         raise SystemExit(f"missing or unsupported semantic program: {name}")
-    if not isinstance(x.get("pops"), int) or not isinstance(x.get("pushes"), int) or min(x["pops"], x["pushes"]) < 0:
+    if (type(x.get("pops")) is not int or type(x.get("pushes")) is not int
+            or min(x["pops"], x["pushes"]) < 0 or max(x["pops"], x["pushes"]) > 255):
         raise SystemExit(f"invalid stack effect: {name}")
     semantic_program = [semantic_defs_by_name[item] for item in semantics]
     for operation_id, _argument, operation_name in semantic_program:
@@ -108,7 +109,7 @@ for x in spec.get("instruction", []):
     offset = len(program)
     program.extend(semantics)
     flow = x.get("control_flow", "none")
-    if flow not in ("none", "relative_i16", "conditional_relative_i16"):
+    if not isinstance(flow, str) or flow not in ("none", "relative_i16", "conditional_relative_i16"):
         raise SystemExit(f"unsupported control_flow for {name}: {flow}")
     if (flow != "none") != has_branch:
         raise SystemExit(f"{name}: control_flow metadata must agree with branch semantic operations")
@@ -119,6 +120,16 @@ for x in spec.get("instruction", []):
     opcodes.add(op)
 if not rows or "HALT" not in names:
     raise SystemExit("instruction set must define HALT")
+
+# C enum identifiers share a translation-unit namespace. Reject collisions
+# before emitting a header that would otherwise fail during compilation.
+generated_identifiers = [f"CGVM_{row[0]}" for row in rows]
+generated_identifiers += [f"CGVM_PRIM_{name.upper()}" for name in operations]
+for name, item in operations.items():
+    generated_identifiers += [f"CGVM_{name.upper()}_{operator.upper()}"
+                              for operator in item[1]]
+if len(generated_identifiers) != len(set(generated_identifiers)):
+    raise SystemExit("semantic machine and instruction names produce colliding C identifiers")
 
 magic_bytes = ", ".join(str(b) for b in magic.encode("ascii"))
 out = [
