@@ -71,9 +71,9 @@ main:
 .data
 .balign 8
 message:
-    .byte 65, 66, 67
+    .byte 65, 66, 67, -1
 value:
-    .word 305419896
+    .word 305419896, -1
 .bss
 .balign 16
 scratch:
@@ -85,7 +85,8 @@ readelf -S build/termux-data-bss.o | grep -q '.bss'
 readelf -s build/termux-data-bss.o | grep -q 'message'
 readelf -s build/termux-data-bss.o | grep -q 'value'
 readelf -s build/termux-data-bss.o | grep -q 'scratch'
-readelf -x .data build/termux-data-bss.o | grep -q '414243'
+readelf -x .data build/termux-data-bss.o | grep -q '414243ff'
+readelf -x .data build/termux-data-bss.o | grep -q 'ffffffff'
 readelf -S build/termux-data-bss.o | grep -Eq '\\.bss.*NOBITS'
 # Export declarations apply even when they follow the corresponding label.
 cat > build/termux-late-global.S <<'EOF'
