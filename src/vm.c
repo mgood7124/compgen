@@ -36,6 +36,47 @@ static int push(struct vm *v, int32_t x) {
     return 1;
 }
 
+/* Generic RPN expression evaluator used by specification-authored operator
+ * programs. It knows values and arithmetic primitives, not VM instruction IDs. */
+static int eval_expression(const char *expression, int32_t lhs, int32_t rhs,
+                           int32_t *result) {
+    int32_t values[16];
+    size_t count = 0;
+    char *copy = strdup(expression);
+    if (!copy) return 0;
+    char *save = NULL;
+    for (char *token = strtok_r(copy, " ", &save); token;
+         token = strtok_r(NULL, " ", &save)) {
+        if (!strcmp(token, "lhs") || !strcmp(token, "rhs")) {
+            if (count == 16) { free(copy); return 0; }
+            values[count++] = !strcmp(token, "lhs") ? lhs : rhs;
+            continue;
+        }
+        if (count < 2) { free(copy); return 0; }
+        int32_t b = values[--count], a = values[--count];
+        if (!strcmp(token, "add")) values[count++] = (int32_t)((uint32_t)a + (uint32_t)b);
+        else if (!strcmp(token, "sub")) values[count++] = (int32_t)((uint32_t)a - (uint32_t)b);
+        else if (!strcmp(token, "mul")) values[count++] = (int32_t)((uint32_t)a * (uint32_t)b);
+        else if (!strcmp(token, "div_s")) {
+            if (!b || (a == INT32_MIN && b == -1)) { free(copy); return 0; }
+            values[count++] = a / b;
+        } else if (!strcmp(token, "eq")) values[count++] = (a == b);
+        else { free(copy); return 0; }
+    }
+    free(copy);
+    if (count != 1) return 0;
+    *result = values[0];
+    return 1;
+}
+
+static const char *operator_expression(uint8_t operation, uint8_t argument) {
+    for (size_t i = 0; i < CGVM_OPERATOR_PROGRAM_COUNT; ++i)
+        if (cgvm_operator_programs[i].operation == operation &&
+            cgvm_operator_programs[i].argument == argument)
+            return cgvm_operator_programs[i].expression;
+    return NULL;
+}
+
 static uint32_t read_u32le(const uint8_t *p) {
     return (uint32_t)p[0] | (uint32_t)p[1] << 8 |
            (uint32_t)p[2] << 16 | (uint32_t)p[3] << 24;
@@ -155,19 +196,10 @@ static int run(struct vm *v) {
             case CGVM_PRIM_BINARY:
                 if (!pop(v, &y) || !pop(v, &x))
                     return error(at, "stack underflow");
-                switch (semantic->argument) {
-                case CGVM_BINARY_ADD: x = (int32_t)((uint32_t)x + (uint32_t)y); break;
-                case CGVM_BINARY_SUB: x = (int32_t)((uint32_t)x - (uint32_t)y); break;
-                case CGVM_BINARY_MUL: x = (int32_t)((uint32_t)x * (uint32_t)y); break;
-                case CGVM_BINARY_DIV_S:
-                    if (!y) return error(at, "division by zero");
-                    if (x == INT32_MIN && y == -1)
-                        return error(at, "division overflow");
-                    x /= y;
-                    break;
-                case CGVM_BINARY_EQ: x = (x == y); break;
-                default: return error(at, "unknown binary operator");
-                }
+                const char *expression = operator_expression(
+                    semantic->operation, semantic->argument);
+                if (!expression || !eval_expression(expression, x, y, &x))
+                    return error(at, "invalid or failed semantic expression");
                 if (!push(v, x)) return error(at, "stack overflow");
                 break;
             case CGVM_PRIM_STACK:
