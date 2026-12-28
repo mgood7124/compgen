@@ -12,9 +12,9 @@ grep -q 'struct cgvm_semantic { uint8_t operation, argument; }' build/vm-spec.h
 grep -q 'CGVM_PRIM_BINARY' build/vm-spec.h
 # The execution loop dispatches generated semantic IDs through generic handlers,
 # rather than maintaining an operation-ID switch.
-grep -q 'semantic_handlers\[semantic->operation\]' src/vm.c
-if grep -q 'switch (semantic->operation)' src/vm.c; then
-    echo "VM execution loop still switches on semantic operation IDs" >&2
+grep -q 'eval_semantic_program(v, program, operand, at)' src/vm.c
+if grep -Eq 'semantic_handlers|switch \(semantic->operation\)' src/vm.c; then
+    echo "VM runtime still dispatches through operation-specific handlers" >&2
     exit 1
 fi
 # Semantic names are specification aliases, not runtime dispatch identifiers.
