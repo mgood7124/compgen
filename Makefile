@@ -40,8 +40,11 @@ $(BUILD)/a64-encodings.h: specs/termux-aarch64/isa.cgdl tools/gen-a64-encodings.
 $(BUILD)/cg-termux: src/termux.c $(BUILD)/a64-encodings.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) $(JSON_CFLAGS) -I$(BUILD) src/termux.c -o $@ $(JSON_LIBS)
 
-$(BUILD)/cg-ld-reloc: src/reloc-link.c | $(BUILD)
-	$(CC) $(CPPFLAGS) $(CFLAGS) src/reloc-link.c -o $@
+$(BUILD)/elf-spec.h: specs/termux-aarch64/elf64.toml tools/gen-elf-spec.py | $(BUILD)
+	python3 tools/gen-elf-spec.py $< $@
+
+$(BUILD)/cg-ld-reloc: src/reloc-link.c $(BUILD)/elf-spec.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(BUILD) src/reloc-link.c -o $@
 
 $(BUILD)/cg-ld-merge: src/reloc-merge.c | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) src/reloc-merge.c -o $@
