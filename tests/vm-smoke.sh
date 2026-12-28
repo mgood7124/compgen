@@ -10,6 +10,13 @@ python3 tools/gen-vm.py specs/vm/stack8.toml build/vm-spec-repeat.h
 cmp build/vm-spec.h build/vm-spec-repeat.h
 grep -q 'struct cgvm_semantic { uint8_t operation, argument; }' build/vm-spec.h
 grep -q 'CGVM_PRIM_BINARY' build/vm-spec.h
+# The execution loop dispatches generated semantic IDs through generic handlers,
+# rather than maintaining an operation-ID switch.
+grep -q 'semantic_handlers\[semantic->operation\]' src/vm.c
+if grep -q 'switch (semantic->operation)' src/vm.c; then
+    echo "VM execution loop still switches on semantic operation IDs" >&2
+    exit 1
+fi
 # Semantic names are specification aliases, not runtime dispatch identifiers.
 python3 - <<'PY'
 from pathlib import Path
