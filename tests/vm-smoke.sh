@@ -26,6 +26,42 @@ assert set(("hosted", "freestanding", "bare_metal")) <= set(environment["environ
 bare = environment["profile_requirements"]["bare_metal_required"]
 assert set(("memory_map", "startup_definition", "entry_point", "stack")) == set(bare)
 PY
+python3 tools/validate-target.py specs/vm/target.toml
+cat > build/bare-metal-memory.toml <<'EOF'
+[[region]]
+name = "RAM"
+origin = 0
+length = 4096
+permissions = ["read", "write", "execute"]
+EOF
+cat > build/bare-metal-startup.toml <<'EOF'
+entry = "_reset"
+stack_region = "RAM"
+EOF
+cat > build/bare-metal-image.toml <<'EOF'
+format = "raw"
+EOF
+cat > build/bare-metal-target.toml <<'EOF'
+[target]
+name = "validator-fixture"
+architecture = "test-architecture"
+endianness = "little"
+execution_environment = "bare_metal"
+environment_specification = "../specs/target-environments.toml"
+object_model = "../specs/object-model.toml"
+container_definition = "bare-metal-image.toml"
+memory_map = "bare-metal-memory.toml"
+startup_definition = "bare-metal-startup.toml"
+entry_point = "_reset"
+stack = { region = "RAM", initial_value = "RAM.end" }
+EOF
+python3 tools/validate-target.py build/bare-metal-target.toml
+sed '/^stack = /d' build/bare-metal-target.toml > build/bare-metal-invalid.toml
+if python3 tools/validate-target.py build/bare-metal-invalid.toml >/dev/null 2>&1; then
+    echo "bare-metal validator accepted missing stack" >&2
+    exit 1
+fi
+PY
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild src/vm.c -o build/cg-vm
 python3 tools/asm-vm.py specs/vm/stack8.toml examples/vm/add.asm build/assembled-add.cgvm
 python3 - <<'PY'
