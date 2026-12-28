@@ -176,6 +176,94 @@ static int verify_code(const uint8_t *code, size_t size, size_t entry) {
     return 1;
 }
 
+typedef int (*semantic_handler)(struct vm *, const struct cgvm_semantic *,
+                                const uint8_t *, size_t);
+
+static int semantic_halt(struct vm *v, const struct cgvm_semantic *s,
+                         const uint8_t *operand, size_t at) {
+    (void)v; (void)s; (void)operand; (void)at;
+    return 1;
+}
+
+static int semantic_push_operand(struct vm *v, const struct cgvm_semantic *s,
+                                  const uint8_t *operand, size_t at) {
+    (void)s;
+    if (!push(v, (int32_t)read_u32le(operand)))
+        return error(at, "stack overflow");
+    return 0;
+}
+
+static int semantic_binary(struct vm *v, const struct cgvm_semantic *s,
+                           const uint8_t *operand, size_t at) {
+    (void)operand;
+    int32_t lhs, rhs, result;
+    if (!pop(v, &rhs) || !pop(v, &lhs))
+        return error(at, "stack underflow");
+    const char *expression = operator_expression(s->operation, s->argument);
+    if (!expression || !eval_expression(expression, lhs, rhs, &result))
+        return error(at, "invalid or failed semantic expression");
+    if (!push(v, result)) return error(at, "stack overflow");
+    return 0;
+}
+
+static int semantic_stack(struct vm *v, const struct cgvm_semantic *s,
+                          const uint8_t *operand, size_t at) {
+    (void)operand;
+    if (s->argument == CGVM_STACK_DUPLICATE) {
+        if (!v->sp) return error(at, "stack underflow");
+        if (!push(v, v->stack[v->sp - 1]))
+            return error(at, "stack overflow");
+    } else if (s->argument == CGVM_STACK_DISCARD) {
+        int32_t ignored;
+        if (!pop(v, &ignored)) return error(at, "stack underflow");
+    } else return error(at, "unknown stack operation");
+    return 0;
+}
+
+static int semantic_local(struct vm *v, const struct cgvm_semantic *s,
+                          const uint8_t *operand, size_t at) {
+    if (s->argument == CGVM_LOCAL_LOAD) {
+        if (!push(v, v->locals[operand[0]]))
+            return error(at, "stack overflow");
+    } else if (s->argument == CGVM_LOCAL_STORE) {
+        if (!pop(v, &v->locals[operand[0]]))
+            return error(at, "stack underflow");
+    } else return error(at, "unknown local operation");
+    return 0;
+}
+
+static int semantic_branch(struct vm *v, const struct cgvm_semantic *s,
+                           const uint8_t *operand, size_t at) {
+    int take;
+    if (s->argument == CGVM_BRANCH_ALWAYS) {
+        take = 1;
+    } else if (s->argument == CGVM_BRANCH_ZERO) {
+        int32_t condition;
+        if (!pop(v, &condition)) return error(at, "stack underflow");
+        take = condition == 0;
+    } else return error(at, "unknown branch operation");
+    if (take) {
+        int16_t displacement =
+            (int16_t)((uint16_t)operand[0] | (uint16_t)operand[1] << 8);
+        int64_t destination = (int64_t)v->pc + displacement;
+        if (destination < 0 || (uint64_t)destination >= v->size)
+            return error(at, "branch out of range");
+        v->pc = (size_t)destination;
+    }
+    return 0;
+}
+
+/* This table is the generic runtime's primitive vocabulary. The generated
+ * semantic operation IDs select handlers; VM opcode IDs never appear here. */
+static const semantic_handler semantic_handlers[256] = {
+    [CGVM_PRIM_HALT] = semantic_halt,
+    [CGVM_PRIM_PUSH_OPERAND] = semantic_push_operand,
+    [CGVM_PRIM_BINARY] = semantic_binary,
+    [CGVM_PRIM_STACK] = semantic_stack,
+    [CGVM_PRIM_LOCAL] = semantic_local,
+    [CGVM_PRIM_BRANCH] = semantic_branch
+};
+
 static int run(struct vm *v) {
     size_t executed = 0;
     for (;;) {
@@ -185,69 +273,18 @@ static int run(struct vm *v) {
         if (v->pc >= v->size) return error(at, "execution fell off program");
         const struct cgvm_instruction *in = decode(v->code[v->pc++]);
         if (!in) return error(at, "unknown opcode");
-        if (in->operand_bytes > v->size - v->pc) return error(at, "truncated operand");
+        if (in->operand_bytes > v->size - v->pc)
+            return error(at, "truncated operand");
         const uint8_t *operand = v->code + v->pc;
         v->pc += in->operand_bytes;
         for (size_t i = 0; i < in->semantic_count; i++) {
             const struct cgvm_semantic *semantic =
                 &cgvm_semantics[in->semantic_offset + i];
-            int32_t x, y;
-            switch (semantic->operation) {
-            case CGVM_PRIM_HALT:
-                return 0;
-            case CGVM_PRIM_PUSH_OPERAND:
-                if (!push(v, (int32_t)read_u32le(operand)))
-                    return error(at, "stack overflow");
-                break;
-            case CGVM_PRIM_BINARY:
-                if (!pop(v, &y) || !pop(v, &x))
-                    return error(at, "stack underflow");
-                const char *expression = operator_expression(
-                    semantic->operation, semantic->argument);
-                if (!expression || !eval_expression(expression, x, y, &x))
-                    return error(at, "invalid or failed semantic expression");
-                if (!push(v, x)) return error(at, "stack overflow");
-                break;
-            case CGVM_PRIM_STACK:
-                if (semantic->argument == CGVM_STACK_DUPLICATE) {
-                    if (!v->sp) return error(at, "stack underflow");
-                    if (!push(v, v->stack[v->sp - 1]))
-                        return error(at, "stack overflow");
-                } else if (semantic->argument == CGVM_STACK_DISCARD) {
-                    if (!pop(v, &x)) return error(at, "stack underflow");
-                } else return error(at, "unknown stack operation");
-                break;
-            case CGVM_PRIM_LOCAL:
-                if (semantic->argument == CGVM_LOCAL_LOAD) {
-                    if (!push(v, v->locals[operand[0]]))
-                        return error(at, "stack overflow");
-                } else if (semantic->argument == CGVM_LOCAL_STORE) {
-                    if (!pop(v, &v->locals[operand[0]]))
-                        return error(at, "stack underflow");
-                } else return error(at, "unknown local operation");
-                break;
-            case CGVM_PRIM_BRANCH: {
-                int take = semantic->argument == CGVM_BRANCH_ALWAYS;
-                if (semantic->argument == CGVM_BRANCH_ZERO) {
-                    if (!pop(v, &x)) return error(at, "stack underflow");
-                    take = x == 0;
-                } else if (semantic->argument != CGVM_BRANCH_ALWAYS) {
-                    return error(at, "unknown branch operation");
-                }
-                if (take) {
-                    int16_t displacement =
-                        (int16_t)((uint16_t)operand[0] |
-                                  (uint16_t)operand[1] << 8);
-                    int64_t destination = (int64_t)v->pc + displacement;
-                    if (destination < 0 || (uint64_t)destination >= v->size)
-                        return error(at, "branch out of range");
-                    v->pc = (size_t)destination;
-                }
-                break;
-            }
-            default:
-                return error(at, "unknown generic semantic operation");
-            }
+            semantic_handler handler = semantic_handlers[semantic->operation];
+            if (!handler) return error(at, "unknown generic semantic operation");
+            int status = handler(v, semantic, operand, at);
+            if (status > 0) return 0;
+            if (status < 0) return 1;
         }
     }
 }
