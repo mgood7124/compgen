@@ -20,6 +20,8 @@ id = 2
 operand_bytes = 0
 control_flow = false
 operators = { add = 1, sub = 2, mul = 3, div_s = 4, eq = 5 }
+# RPN expressions are interpreted by the generic expression engine.
+programs = { add = "lhs rhs add", sub = "lhs rhs sub", mul = "lhs rhs mul", div_s = "lhs rhs div_s", eq = "lhs rhs eq" }
 
 [[operation]]
 name = "stack"
