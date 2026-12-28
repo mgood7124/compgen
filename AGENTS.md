@@ -8,10 +8,10 @@ Kilo CLI and its full TUI run inside an Ubuntu proot. The actual target environm
 
 Examples:
 ```sh
-tsh apt update
-tsh apt install clang make binutils
-tsh uname -m
-tsh clang --version
+tsh 'apt update'
+tsh 'apt install clang make binutils
+tsh 'uname -m'
+tsh 'clang --version'
 ```
 
 Use normal commands for Ubuntu-side repository editing, Git operations, host builds, and static analysis. Use `tsh` for Termux package management, native compiler/toolchain discovery, native builds, native linking, and execution tests.
@@ -66,11 +66,11 @@ make test-termux CC=clang
 
 Native Termux build from Ubuntu proot, assuming the checkout is visible at the verified path:
 ```sh
-tsh uname -m
-tsh clang --version
-tsh make clean
-tsh make CC=clang
-tsh make test-termux CC=clang
+tsh 'uname -m'
+tsh 'clang --version'
+tsh 'make clean'
+tsh 'make CC=clang'
+tsh 'make test-termux CC=clang'
 ```
 
 If `tsh` does not preserve the working directory, use `tsh sh -lc 'cd /verified/termux/path && ...'`. Never invent that path.
@@ -84,13 +84,13 @@ Before each shell command, decide which environment the operation requires:
 
 Correct native commands:
 ```sh
-tsh apt update
-tsh apt install clang make python binutils
-tsh clang --version
-tsh pkg-config --cflags --libs json-c
-tsh make clean
-tsh make CC=clang
-tsh make test-termux CC=clang
+tsh 'apt update'
+tsh 'apt install clang make python binutils
+tsh 'clang --version'
+tsh 'pkg-config --cflags --libs json-c'
+tsh 'make clean'
+tsh 'make CC=clang'
+tsh 'make test-termux CC=clang'
 tsh ./build/cg-termux
 ```
 
@@ -106,7 +106,7 @@ make CC=clang
 Do not run a native operation bare and then rationalize it as Termux because its output contains Termux paths or package names. Verify the bridge explicitly:
 ```sh
 printf 'Ubuntu: '; uname -a
-printf 'Termux: '; tsh uname -a
+printf 'Termux: '; tsh 'uname -a'
 tsh sh -lc 'printf "PREFIX=%s\\n" "$PREFIX"; command -v clang; clang --version'
 ```
 
