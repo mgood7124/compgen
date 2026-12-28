@@ -21,7 +21,7 @@ assert target["bootstrap"]["ndk_required"] is False
 assert target["system"]["use_system_libc"] is True
 assert target["system"]["use_system_dynamic_loader"] is True
 
-for key in ("definition", "isa_definition", "language_grammar", "debugger_definition"):
+for key in ("definition", "isa_definition", "language_grammar", "debugger_definition", "elf_definition"):
     path = target_path.parent / target["abi"][key] if key == "definition" else target_path.parent / target["abi"][key]
     assert path.is_file(), f"missing {key}: {path}"
 
