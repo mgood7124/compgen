@@ -53,16 +53,16 @@ Do not switch branches with uncommitted work unless it is safely committed or st
 
 Use `tsh` so package operations target Termux rather than Ubuntu:
 ```sh
-tsh apt update
-tsh apt upgrade
-tsh apt install git clang make python binutils
+tsh 'apt update'
+tsh 'apt upgrade'
+tsh 'apt install git clang make python binutils
 ```
 
 For example, these query the actual Termux environment:
 ```sh
-tsh uname -m
-tsh printf '%s\\n' "$PREFIX"
-tsh clang --version
+tsh 'uname -m'
+tsh 'printf "%s\\n" "$PREFIX"'
+tsh 'clang --version'
 ```
 
 ## Build and test
@@ -76,11 +76,11 @@ make test-termux CC=clang
 
 Native Termux build (only after confirming the checkout path is visible to Termux):
 ```sh
-tsh uname -m
-tsh clang --version
-tsh make clean
-tsh make CC=clang
-tsh make test-termux CC=clang
+tsh 'uname -m'
+tsh 'clang --version'
+tsh 'make clean'
+tsh 'make CC=clang'
+tsh 'make test-termux CC=clang'
 ```
 
 If `tsh` does not preserve the current working directory, use a verified Termux-visible path:
@@ -124,12 +124,12 @@ For any operation meant to use Termux's package manager, compiler, headers, libr
 
 | Task | Correct command from Kilo's Ubuntu shell |
 |---|---|
-| Check Termux architecture | tsh uname -m |
-| Check Termux compiler | tsh clang --version |
-| Install Termux dependency | tsh apt install <package> |
+| Check Termux architecture | tsh 'uname -m' |
+| Check Termux compiler | tsh 'clang --version' |
+| Install Termux dependency | tsh 'apt install <package> |
 | Query Termux dependency flags | tsh pkg-config --cflags --libs <package> |
-| Build for native Termux | tsh make CC=clang |
-| Run native Termux test | tsh make test-termux CC=clang |
+| Build for native Termux | tsh 'make CC=clang' |
+| Run native Termux test | tsh 'make test-termux CC=clang' |
 | Execute native binary | tsh ./build/program |
 
 Ubuntu commands (no tsh) are appropriate for Git, source editing, Kilo, host-only builds, Python generators, and static analysis. Termux operations (with tsh) are mandatory for native target validation.
@@ -137,7 +137,7 @@ Ubuntu commands (no tsh) are appropriate for Git, source editing, Kilo, host-onl
 At the start of a native build session, compare environments:
 ```sh
 printf 'Ubuntu: '; uname -a
-printf 'Termux: '; tsh uname -a
+printf 'Termux: '; tsh 'uname -a'
 tsh sh -lc 'printf "PREFIX=%s\\n" "$PREFIX"; command -v clang; clang --version; command -v pkg-config'
 ```
 Do not treat /data/data/com.termux/... in a path, compiler diagnostic, or package output as proof that a command ran in Termux. The command must have been invoked through tsh.
