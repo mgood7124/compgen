@@ -106,3 +106,9 @@ tsh sh -lc 'printf "PREFIX=%s\\n" "$PREFIX"; command -v clang; clang --version; 
 A printed /data/data/com.termux/... path, pkg-config output, or repository location is not proof by itself. The decisive fact is whether the command was invoked through tsh.
 
 If the current directory is not available through the bridge, find and verify the checkout path from Termux before continuing. Use tsh sh -lc 'cd /verified/termux/path && make ...'; never guess the path and never silently substitute an Ubuntu build for a requested native build. Keep Ubuntu host builds separate and label them as such.
+
+## Note on `/reload` and these rule files
+`/reload` does NOT reload `.kilocode/rules/*.md` (or AGENTS.md). Verified against Kilo 7.11.3 source: the config loader only scans `command`/`commands`, `agent`/`agents`, `mode`/`modes`, and JSON config files under `.kilo`/`.kilocode`; it never scans a `rules/` subdirectory, and AGENTS.md/CLAUDE.md/CONTEXT.md are read per-session via `Instruction.systemSources()` rather than on reload. Therefore editing THIS file or AGENTS.md requires a Kilo restart (full session exit) to take effect. `/reload` only re-reads Kilo config JSON, commands, agents, modes, skills, plugins, MCP, and providers. Do not assume `/reload` picked up changes to this file.
+
+## Note on `tsh` command invocation
+` tsh` itself accepts a single argument string. Multi-word commands and pipelines must be quoted as one string, e.g. `tsh 'wgetpaste -q -l text file'`. Complex commands with pipes or redirections should use `tsh sh -lc '...'`. The working directory is NOT preserved through the bridge in all cases; use full verified Termux paths (e.g. `/data/data/com.termux/files/home/compgen`) rather than relative paths. Verify the file is visible from Termux before invoking commands on it.

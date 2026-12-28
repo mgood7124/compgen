@@ -1,3 +1,4 @@
+.DEFAULT_GOAL := all
 CC ?= cc
 CPPFLAGS += -Iinclude
 CFLAGS ?= -O2 -g
@@ -8,8 +9,13 @@ BUILD := build
 
 clean: ; rm -rf $(BUILD)
 
-.PHONY: all clean test test-android test-termux
-all: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android $(BUILD)/cg-termux $(BUILD)/cg-ld-reloc $(BUILD)/cg-ld-merge
+.PHONY: all clean test test-android test-termux termux-elf-clean
+all: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android $(BUILD)/cg-termux $(BUILD)/cg-ld-reloc $(BUILD)/cg-ld-merge termux-elf-clean
+
+termux-elf-clean: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android $(BUILD)/cg-termux $(BUILD)/cg-ld-reloc $(BUILD)/cg-ld-merge
+	@if command -v termux-elf-cleaner >/dev/null 2>&1; then \
+		for f in $^; do termux-elf-cleaner "$$f" || exit 1; done; \
+	else echo "termux-elf-cleaner not found; skipping ELF cleanup"; fi
 
 $(BUILD):
 	mkdir -p $@
