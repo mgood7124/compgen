@@ -140,7 +140,7 @@ out = [
     "static const struct cgvm_semantic cgvm_semantics[] = {",
 ]
 for name in program:
-    operation, argument = semantic_defs_by_name[name]
+    operation, argument, _operation_name = semantic_defs_by_name[name]
     out.append(f"    {{{operation}, {argument}}},")
 out += ["};", "static const struct cgvm_instruction cgvm_instructions[] = {"]
 for name, op, width, offset, count, pops, pushes, flow in rows:
