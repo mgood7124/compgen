@@ -37,6 +37,7 @@ lines = [
 entries = data.get("relocations", {})
 if not entries:
     raise SystemExit(f"{src}: no relocations declared")
+lines.append("static const CgElfRelocation cg_elf_relocations[] = {")
 for name, item in entries.items():
     if not isinstance(item.get("number"), int) or item["number"] < 0:
         raise SystemExit(f"{src}: {name}.number must be non-negative")
