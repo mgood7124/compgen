@@ -3,18 +3,36 @@ set -eu
 mkdir -p build
 python3 tools/gen-vm.py specs/vm/stack8.toml build/vm-spec.h
 grep -q 'CGVM_CONST_I32 = 1' build/vm-spec.h
+grep -q 'CGVM_HEADER_SIZE 16u' build/vm-spec.h
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild src/vm.c -o build/cg-vm
 python3 - <<'PY'
 from pathlib import Path
-Path("build/vm-add.cgvm").write_bytes(bytes([1,19,0,0,0,1,23,0,0,0,2,0]))
-Path("build/vm-local.cgvm").write_bytes(bytes([1,7,0,0,0,9,0,8,0,1,6,0,0,0,4,0]))
-Path("build/vm-divzero.cgvm").write_bytes(bytes([1,1,0,0,0,1,0,0,0,0,5,0]))
-Path("build/vm-invalid.cgvm").write_bytes(bytes([255]))
-Path("build/vm-truncated.cgvm").write_bytes(bytes([1,1,0]))
+import struct
+
+def container(code, *, magic=b"CGVM", version=1, flags=0, size=None, entry=0):
+    n = len(code) if size is None else size
+    return magic + struct.pack("<HHII", version, flags, n, entry) + code
+
+Path("build/vm-add.cgvm").write_bytes(container(bytes([1,19,0,0,0,1,23,0,0,0,2,0])))
+Path("build/vm-local.cgvm").write_bytes(container(bytes([1,7,0,0,0,9,0,8,0,1,6,0,0,0,4,0])))
+Path("build/vm-divzero.cgvm").write_bytes(container(bytes([1,1,0,0,0,1,0,0,0,0,5,0])))
+Path("build/vm-invalid-op.cgvm").write_bytes(container(bytes([255])))
+Path("build/vm-truncated-op.cgvm").write_bytes(container(bytes([1,1,0])))
+Path("build/vm-bad-magic.cgvm").write_bytes(container(bytes([0]), magic=b"NOPE"))
+Path("build/vm-bad-version.cgvm").write_bytes(container(bytes([0]), version=2))
+Path("build/vm-bad-flags.cgvm").write_bytes(container(bytes([0]), flags=1))
+Path("build/vm-bad-size.cgvm").write_bytes(container(bytes([0]), size=2))
+Path("build/vm-bad-entry.cgvm").write_bytes(container(bytes([0]), entry=1))
+Path("build/vm-short-header.cgvm").write_bytes(b"CGVM")
 PY
 test "$(build/cg-vm build/vm-add.cgvm)" = 42
 test "$(build/cg-vm build/vm-local.cgvm)" = 42
-for p in build/vm-divzero.cgvm build/vm-invalid.cgvm build/vm-truncated.cgvm; do
- if build/cg-vm "$p" >/dev/null 2>&1; then echo "unexpected success: $p" >&2; exit 1; fi
+for p in build/vm-divzero.cgvm build/vm-invalid-op.cgvm build/vm-truncated-op.cgvm \
+         build/vm-bad-magic.cgvm build/vm-bad-version.cgvm build/vm-bad-flags.cgvm \
+         build/vm-bad-size.cgvm build/vm-bad-entry.cgvm build/vm-short-header.cgvm; do
+    if build/cg-vm "$p" >/dev/null 2>&1; then
+        echo "unexpected success: $p" >&2
+        exit 1
+    fi
 done
 echo "VM smoke tests passed"
