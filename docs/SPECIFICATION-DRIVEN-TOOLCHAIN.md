@@ -2,79 +2,92 @@
 
 ## Objective
 
-Move target-, language-, object-format-, and tool-specific knowledge out of handwritten C branches and into validated specifications. The generator/runtime remains executable code: it supplies generic parsing, validation, interpretation, code-emission, and operating-system integration algorithms. Generated tables and code specialize those algorithms for a selected target.
+Move target-, language-, object-model-, container-format-, and tool-specific knowledge out of handwritten C branches and into validated specifications. The generator/runtime supplies generic parsing, validation, interpretation, code-emission, object manipulation, and operating-system integration algorithms. Generated tables and code specialize those algorithms for a selected target.
 
-The initial native target remains Android AArch64 inside Termux, using installed Termux headers, CRT, Bionic, loader, and system libraries; it is not an NDK cross compiler. A separate architecture-neutral VM is the first end-to-end generated execution target; Z80 follows as the first physical CPU target.
+The initial native target remains Android AArch64 inside Termux, using installed Termux headers, CRT, Bionic, loader, and system libraries; it is not an NDK cross compiler. The architecture-neutral VM is the first generated execution target; Z80 follows as the first physical CPU target.
+
+## Three independent layers
+
+1. **Machine/target model:** instruction set, registers, memory, ABI, calling convention and execution semantics.
+2. **Canonical object model (CGOM):** sections, symbols, imports, exports, relocations and metadata. This is independent of both the machine and the file container.
+3. **Container/object format:** serialization of the canonical object model for a platform or runtime. ELF, PE/COFF, Mach-O, PSP formats, GBA ROM layouts and CGVM bytecode containers are separate format definitions/adapters.
+
+A target selects a machine model, object model and container format independently. ELF is not a required intermediate representation and is not required for VM, Z80, PSP, GBA, Windows, macOS or custom targets. A platform may have several output formats; one machine may also use multiple containers. Format adapters translate to/from CGOM rather than leaking container-specific fields into compiler IR.
+
+For example, native Termux selects AArch64 + CGOM + ELF64. The VM selects CGVM stack8 + CGOM + CGVM container. Future profiles may select Z80 + CGOM + raw binary, Intel HEX or another specified container; Windows may select PE/COFF; macOS may select Mach-O; PSP/GBA select their respective executable/ROM layouts. These are independent future profiles, not claims that those formats are implemented today.
 
 ## Intended data flow
 
-```text
+```
 Authoring specifications
-  target + ABI + ISA + grammar + types + ELF + relocations
-  assembler syntax + linker policy + archives + debug information
-                 |
-                 v
-       specification front end
-   parse -> validate -> normalize -> canonical IR
-                 |
-                 v
-        generators / interpreters
-  lexer+parser tables | semantic rules | ABI lowering
-  instruction selection | assembler tables | ELF layouts
-  relocation evaluators | linker policy | debugger metadata
-                 |
-                 v
-       generated toolchain components
- compiler | assembler | object writer | linker | ar | nm | debugger
-                 |
-                 v
-       native Termux system integration
+  language + machine + ABI + object model + container format
+                    |
+                    v
+          specification front ends
+       parse -> validate -> normalize -> IR
+                    |
+          +---------+---------+
+          |                   |
+          v                   v
+   machine generators    format adapters
+   ISA/ABI/codegen       encode/decode CGOM
+          |                   |
+          +---------+---------+
+                    v
+           canonical object model
+                    |
+          assembler / linker / tools
+                    |
+            selected platform runtime
 ```
 
 ## Generation contract
 
-1. Specifications are the source of truth for supported target facts, grammar productions, instruction encodings, register classes, ABI rules, ELF layouts, relocation formulas, assembler syntax, linker policy, and debug metadata.
+1. Specifications are the source of truth for grammar, types, instruction encodings, register classes, ABI rules, object model, container layouts, relocation formulas, assembler syntax, linker policy and debug metadata.
 2. Generators validate specifications and produce deterministic output. Generated files are build artifacts and are never edited by hand.
-3. Generated code calls generic runtime algorithms. Algorithms should not contain target-specific instruction numbers, relocation masks, section layouts, register assignments, or grammar alternatives when those can be represented by the specification language.
-4. Every generated component has a reproducibility test and at least one behavioural test.
-5. Unsupported specification constructs fail generation explicitly; they must not silently fall back to host defaults.
-6. System interfaces (Termux libc, CRT, dynamic loader, installed libraries) are discovered and consumed, never reimplemented or bundled.
+3. Generic runtime algorithms must not contain target-specific opcodes, relocation masks, section layouts, register assignments or grammar alternatives when these can be represented in specifications.
+4. Every generated component has reproducibility and behavioural tests.
+5. Unsupported constructs fail explicitly; they must not silently fall back to host defaults.
+6. System interfaces (Termux libc, CRT, dynamic loader and installed libraries) are discovered and consumed, never reimplemented or bundled.
 
 ## Current implementation status
 
 - AArch64 instruction encoding macros are generated from isa.cgdl.
-- ELF64/AArch64 constants, ABI size assertions, and relocation descriptors are generated from elf64.toml.
-- cg-ld-reloc consumes the generated relocation descriptor table for the currently implemented S+A-P PC-relative relocation algorithm.
-- CGVM v1 is described in `specs/vm/stack8.toml`; `tools/gen-vm.py` validates it and generates opcode/operation metadata consumed by the generic interpreter in `src/vm.c`. Its first instruction set includes constants, integer arithmetic, stack/local operations, equality, relative branches, and halt. `tests/vm-smoke.sh` covers arithmetic, locals, and malformed programs.
-- VM scope is intentionally small: no compiler/assembler, function calls/frames, bytecode container header, checksum, or execution fuel limit yet. The operation dispatch algorithm remains generic handwritten C; opcode numbers, operand widths, and operation selection come from the specification. This is not fully generated executable semantics.
-- The AArch64 compiler parser, assembler grammar and instruction selection, ELF object construction, object merger, most linker policy, and debugger remain handwritten or incomplete.
-- The current ELF generator supports ELF64 little-endian layouts and the two currently declared relocation records. It is not yet a general ELF specification compiler or a complete linker.
+- ELF64/AArch64 constants and relocation descriptors are generated from elf64.toml; the current AArch64 relocation linker consumes this metadata.
+- CGOM v1 is defined in `specs/object-model.toml` as a logical, container-independent object contract. It is a schema contract at this stage; existing ELF object writer/merger have not yet been migrated to consume it.
+- CGVM v1 is defined in `specs/vm/stack8.toml`. The VM generator emits opcode metadata and container constants. The interpreter consumes the generated opcode table and validates container header, version, flags, code length and entry point. The container uses a 16-byte little-endian header followed by bytecode; it is not ELF.
+- VM instructions include constants, integer arithmetic, stack/local operations, equality, relative branches and halt. The interpreter remains generic handwritten C dispatching generated operation identifiers; executable semantics are not themselves generated.
+- The VM still has no assembler/compiler, functions/call frames, dynamic imports, fuel limit or debug metadata.
+- The AArch64 compiler parser, assembler grammar/instruction selection, ELF object construction, object merger, most linker policy and debugger remain handwritten or incomplete.
 
 ## Migration sequence
 
-### 1. VM execution target (current)\nEstablish the canonical machine-independent instruction model, generated opcode metadata, bytecode semantics, interpreter validation, and behavioural tests. Next add a VM assembler and a small compiler that emit bytecode.\n\n### 2. Z80 target\nAdd a Z80 machine description, register/flag model, instruction encoding and decoding, assembler syntax, relocations, and emulator-backed tests. Keep Z80 object/container format independent of ELF.\n\n### 3. Canonical specification IR
-Define a versioned, typed canonical representation with source locations, imports, target profiles, validation diagnostics, and deterministic serialization. Make TOML, EBNF, and CGDL front ends produce the same IR.
+### 1. VM execution target (current)
+
+Add the VM assembler and a small compiler that emit CGVM containers. Extend VM semantics through the specification and generated dispatch table, with fuel-limited execution and validation before execution. Add deterministic encoding/decoding tests.
+
+### 2. Z80 target
+
+Add a Z80 machine description, register/flag model, instruction encoding and decoding, assembler syntax and emulator-backed tests. Keep its output container independent of ELF.
+
+### 3. Canonical specification IR
+
+Define a versioned, typed canonical representation with source locations, imports, target profiles, validation diagnostics and deterministic serialization. Make TOML, EBNF and CGDL front ends produce the same IR.
 
 ### 4. Object formats and linking
-Describe ELF header fields, section types/flags, symbol bindings/types, string tables, REL/RELA records, alignment, extended numbering, and validation constraints. Generate a shared ELF access/writer layer used by the compiler, assembler, merger, and linker.
 
-
-Describe relocation expressions, instruction masks, bit slices, scaling, signedness, overflow policy, and supported symbol/section relationships. Implement a generic expression evaluator and bit-field patcher; add AArch64 relocation records as data rather than C switch cases.
+Migrate ELF readers/writers and the object merger to CGOM. Add independent PE/COFF, Mach-O, PSP and GBA format specifications/adapters when those targets are implemented. Describe relocation expressions, bit slices, scaling, signedness, overflow and symbol/section constraints declaratively.
 
 ### 5. Assembler and compiler
-Specify lexical rules, directives, operand types, instruction forms, aliases, fixups, and diagnostics. Generate parser tables and instruction descriptors; retain only generic tokenization, expression evaluation, and encoding algorithms in the runtime.
 
-
-Specify input/output object models, section placement, symbol resolution, binding/visibility rules, archive semantics, dynamic linking metadata, and output ELF layout. Generate policy tables and use generic graph/layout/relocation algorithms. Keep system library and CRT discovery as a target adapter driven by target configuration.
-
-
-Generate lexer/parser tables from grammar, semantic checks from type/operator rules, ABI lowering from ABI descriptions, and instruction selection from machine descriptions. Introduce a typed canonical IR shared by compiler and tools.
+Specify lexical rules, directives, operand types, instruction forms, aliases, fixups and diagnostics. Generate parser tables and instruction descriptors. Generate lexer/parser tables, semantic checks, ABI lowering and instruction selection from shared machine/language specifications.
 
 ### 6. Debugger and utilities
-Generate register maps, unwind/debug register mappings, breakpoint encodings, and object metadata readers from the same target/ELF/ISA specifications. Add archiver and symbol utilities on the shared object model.
+
+Generate register maps, unwind/debug register mappings, breakpoint encodings and object metadata readers. Build archiver and symbol utilities on CGOM.
 
 ## Non-goals
 
-- Do not generate or ship a replacement libc, CRT, dynamic loader, or system libraries.
+- Do not generate or ship a replacement libc, CRT, dynamic loader or system libraries.
 - Do not require the Android NDK for the native Termux target.
-- Do not claim full specification coverage while a handwritten path still defines behaviour independently.
+- Do not claim full specification coverage while handwritten paths still define behaviour independently.
