@@ -1,0 +1,28 @@
+schema = "CGOM"
+version = 1
+description = "Architecture- and container-independent logical object model"
+
+[object]
+required = ["sections", "symbols"]
+optional = ["imports", "exports", "relocations", "metadata"]
+
+[section]
+fields = ["name", "kind", "alignment", "size", "contents"]
+kinds = ["code", "data", "zero_fill", "read_only", "debug", "metadata"]
+alignment_minimum = 1
+alignment_must_be_power_of_two = true
+
+[symbol]
+fields = ["name", "binding", "kind", "section", "offset", "size"]
+bindings = ["local", "global", "weak"]
+kinds = ["function", "object", "section", "absolute", "undefined"]
+
+[relocation]
+fields = ["section", "offset", "symbol", "expression", "width", "endianness", "overflow"]
+expression_language = "typed-arithmetic-expression"
+overflow_policies = ["error", "truncate", "wrap"]
+
+[container]
+required_capabilities = ["encode", "decode"]
+optional_capabilities = ["relocations", "debug_metadata", "dynamic_imports", "signing"]
+format_is_independent_of_object_model = true
