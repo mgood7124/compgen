@@ -140,7 +140,28 @@ typedef struct {
     const char *name;
     size_t offset;
     size_t size;
+    unsigned char binding;
+    unsigned char type;
 } TextSymbol;
+
+static int is_power_of_two(size_t value) {
+    return value && (value & (value - 1u)) == 0;
+}
+
+static int checked_add(size_t a, size_t b, size_t *out) {
+    if (a > SIZE_MAX - b) return -1;
+    *out = a + b;
+    return 0;
+}
+
+static int checked_align(size_t value, size_t alignment, size_t *out) {
+    size_t extra;
+    if (!is_power_of_two(alignment)) return -1;
+    extra = alignment - 1u;
+    if (value > SIZE_MAX - extra) return -1;
+    *out = (value + extra) & ~extra;
+    return 0;
+}
 
 static int emit_words_object(const char *path, const uint32_t *words, size_t word_count,
                              const A64Relocation *relocs, size_t reloc_count,
@@ -150,41 +171,68 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
                              size_t bss_size, size_t bss_align,
                              const DataSymbol *bss_syms, size_t bss_sym_count)
 {
-    if (!word_count || word_count > 65536u || reloc_count > 4096u) return -1;
+    if (!word_count || word_count > 65536u || reloc_count > 4096u ||
+        text_sym_count > 4096u || data_sym_count > 4096u ||
+        bss_sym_count > 4096u || (data_size && !data) ||
+        (text_sym_count && !text_syms) || (data_sym_count && !data_syms) ||
+        (bss_sym_count && !bss_syms)) return -1;
     size_t da = data_align ? data_align : 1u;
     size_t ba = bss_align ? bss_align : 1u;
+    if (!is_power_of_two(da) || !is_power_of_two(ba)) return -1;
     size_t code_size = word_count * 4u;
     unsigned char *code = calloc(code_size, 1);
     if (!code) return -1;
     for (size_t i = 0; i < word_count; ++i) put32le(code + i * 4u, words[i]);
 
     size_t str_size = 1; /* leading null for STN_UNDEF */
-    for (size_t i = 0; i < text_sym_count; ++i) str_size += strlen(text_syms[i].name) + 1u;
-    for (size_t i = 0; i < data_sym_count; ++i) str_size += strlen(data_syms[i].name) + 1u;
-    for (size_t i = 0; i < bss_sym_count; ++i) str_size += strlen(bss_syms[i].name) + 1u;
+    for (size_t i = 0; i < text_sym_count; ++i) {
+        if (!text_syms[i].name || !*text_syms[i].name ||
+            text_syms[i].offset > code_size || text_syms[i].size > code_size - text_syms[i].offset ||
+            (text_syms[i].binding != STB_LOCAL && text_syms[i].binding != STB_GLOBAL) ||
+            text_syms[i].type > STT_FUNC ||
+            checked_add(str_size, strlen(text_syms[i].name) + 1u, &str_size)) { free(code); return -1; }
+    }
+    for (size_t i = 0; i < data_sym_count; ++i) {
+        if (!data_syms[i].name || !*data_syms[i].name ||
+            data_syms[i].offset > data_size || data_syms[i].size > data_size - data_syms[i].offset ||
+            checked_add(str_size, strlen(data_syms[i].name) + 1u, &str_size)) { free(code); return -1; }
+    }
+    for (size_t i = 0; i < bss_sym_count; ++i) {
+        if (!bss_syms[i].name || !*bss_syms[i].name ||
+            bss_syms[i].offset > bss_size || bss_syms[i].size > bss_size - bss_syms[i].offset ||
+            checked_add(str_size, strlen(bss_syms[i].name) + 1u, &str_size)) { free(code); return -1; }
+    }
     for (size_t i = 0; i < reloc_count; ++i) {
         if (!relocs[i].symbol || !*relocs[i].symbol ||
             relocs[i].offset + 4u > code_size ||
             relocs[i].type != R_AARCH64_CALL26) { free(code); return -1; }
-        str_size += strlen(relocs[i].symbol) + 1u;
+        if (checked_add(str_size, strlen(relocs[i].symbol) + 1u, &str_size)) { free(code); return -1; }
     }
     char *strings = calloc(str_size, 1);
     if (!strings) { free(code); return -1; }
     size_t str_cursor = 1; /* skip leading null */
 
-    const size_t text_off = sizeof(Elf64_Ehdr);
-    const size_t rela_size = reloc_count * sizeof(Elf64_Rela);
-    const size_t rela_off = (text_off + code_size + 7u) & ~(size_t)7u;
-    const size_t data_off = (rela_off + rela_size + da - 1u) & ~(da - 1u);
-    const size_t bss_off = data_off + data_size;
-    const size_t sym_off = (bss_off + 7u) & ~(size_t)7u;
-    size_t sym_count = 1u + text_sym_count + data_sym_count + bss_sym_count + reloc_count;
-    size_t sym_size = sym_count * sizeof(Elf64_Sym);
-    const size_t str_off = sym_off + sym_size;
+    size_t text_off = sizeof(Elf64_Ehdr), rela_size, rela_off, data_off, bss_off;
+    size_t sym_off, sym_count, sym_size, str_off, shstr_off, shoff, total, cursor;
     static const char shstrings[] = "\0.text\0.rela.text\0.data\0.bss\0.symtab\0.strtab\0.shstrtab\0";
-    const size_t shstr_off = str_off + str_size;
-    const size_t shoff = (shstr_off + sizeof(shstrings) + 7u) & ~(size_t)7u;
-    const size_t total = shoff + 8u * sizeof(Elf64_Shdr);
+    if (reloc_count > SIZE_MAX / sizeof(Elf64_Rela)) { free(strings); free(code); return -1; }
+    rela_size = reloc_count * sizeof(Elf64_Rela);
+    if (checked_add(text_off, code_size, &cursor) || checked_align(cursor, 8u, &rela_off) ||
+        checked_add(rela_off, rela_size, &cursor) || checked_align(cursor, da, &data_off) ||
+        checked_add(data_off, data_size, &cursor) || checked_align(cursor, ba, &bss_off) ||
+        checked_add(bss_off, bss_size, &cursor) || checked_align(cursor, 8u, &sym_off) ||
+        text_sym_count > SIZE_MAX - data_sym_count ||
+        text_sym_count + data_sym_count > SIZE_MAX - bss_sym_count - reloc_count - 1u) {
+        free(strings); free(code); return -1;
+    }
+    sym_count = 1u + text_sym_count + data_sym_count + bss_sym_count + reloc_count;
+    if (sym_count > SIZE_MAX / sizeof(Elf64_Sym)) { free(strings); free(code); return -1; }
+    sym_size = sym_count * sizeof(Elf64_Sym);
+    if (checked_add(sym_off, sym_size, &str_off) || checked_add(str_off, str_size, &shstr_off) ||
+        checked_add(shstr_off, sizeof(shstrings), &cursor) || checked_align(cursor, 8u, &shoff) ||
+        checked_add(shoff, 8u * sizeof(Elf64_Shdr), &total)) {
+        free(strings); free(code); return -1;
+    }
     unsigned char *image = calloc(total, 1);
     if (!image) { free(strings); free(code); return -1; }
     memcpy(image + text_off, code, code_size);
@@ -213,7 +261,10 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     sh[4].sh_size = bss_size; sh[4].sh_addralign = ba;
     sh[5].sh_name = 29; sh[5].sh_type = SHT_SYMTAB;
     sh[5].sh_offset = sym_off; sh[5].sh_size = sym_size;
-    sh[5].sh_link = 6; sh[5].sh_info = 1;
+    size_t first_global = 1u;
+    for (size_t i = 0; i < text_sym_count; ++i)
+        if (text_syms[i].binding == STB_LOCAL) ++first_global;
+    sh[5].sh_link = 6; sh[5].sh_info = first_global;
     sh[5].sh_addralign = 8; sh[5].sh_entsize = sizeof(Elf64_Sym);
     sh[6].sh_name = 37; sh[6].sh_type = SHT_STRTAB;
     sh[6].sh_offset = str_off; sh[6].sh_size = str_size; sh[6].sh_addralign = 1;
@@ -225,7 +276,7 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     for (size_t i = 0; i < text_sym_count; ++i) {
         size_t name_len = strlen(text_syms[i].name) + 1u;
         syms[sym_idx].st_name = (Elf64_Word)str_cursor;
-        syms[sym_idx].st_info = ELF64_ST_INFO(STB_GLOBAL, STT_FUNC);
+        syms[sym_idx].st_info = ELF64_ST_INFO(text_syms[i].binding, text_syms[i].type);
         syms[sym_idx].st_other = STV_DEFAULT;
         syms[sym_idx].st_shndx = 1;
         syms[sym_idx].st_value = (Elf64_Addr)text_syms[i].offset;
@@ -289,7 +340,7 @@ static int emit_object(const char *path, uint32_t value) {
     if (hi) words[count++] = CG_A64_MOVK_W(1u, hi, rd);
     words[count++] = CG_A64_RET(30u);
     size_t code_size = count * 4u;
-    TextSymbol ts = { "main", 0, code_size };
+    TextSymbol ts = { "main", 0, code_size, STB_GLOBAL, STT_FUNC };
     return emit_words_object(path, words, count, NULL, 0, &ts, 1, NULL, 0, 1, NULL, 0, 0, 1, NULL, 0);
 }
 
@@ -327,6 +378,8 @@ static int assemble_file(const char *assembly, const char *object) {
                 text_syms[text_sym_count].name = labels[label_count - 1].name;
                 text_syms[text_sym_count].offset = labels[label_count - 1].offset;
                 text_syms[text_sym_count].size = 0;
+                text_syms[text_sym_count].binding = STB_LOCAL;
+                text_syms[text_sym_count].type = STT_NOTYPE;
                 ++text_sym_count;
             }
             continue;
