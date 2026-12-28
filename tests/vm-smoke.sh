@@ -4,6 +4,23 @@ mkdir -p build
 python3 tools/gen-vm.py specs/vm/stack8.toml build/vm-spec.h
 grep -q 'CGVM_CONST_I32 = 1' build/vm-spec.h
 grep -q 'CGVM_HEADER_SIZE 16u' build/vm-spec.h
+python3 tools/gen-vm.py specs/vm/stack8.toml build/vm-spec-repeat.h
+cmp build/vm-spec.h build/vm-spec-repeat.h
+python3 - <<'PY'
+from pathlib import Path
+import tomllib
+root = Path.cwd()
+target_path = root / "specs/vm/target.toml"
+target = tomllib.loads(target_path.read_text())
+object_model = (target_path.parent / target["target"]["object_model"]).resolve()
+container = (target_path.parent / target["target"]["container_definition"]).resolve()
+assert object_model.is_file(), object_model
+assert container.is_file(), container
+model = tomllib.loads(object_model.read_text())
+assert model["schema"] == "CGOM"
+assert model["container"]["format_is_independent_of_object_model"] is True
+assert target["target"]["object_format"] == "cgvm"
+PY
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild src/vm.c -o build/cg-vm
 python3 - <<'PY'
 from pathlib import Path
