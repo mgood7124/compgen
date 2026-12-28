@@ -95,7 +95,7 @@ for definition in semantic_defs:
         raise SystemExit(f"invalid/duplicate semantic definition: {semantic_name!r}")
     if operation not in operations:
         raise SystemExit(f"unsupported semantic operation: {operation!r}")
-    operation_id, operators, _operand_bytes, _control_flow = operations[operation]
+    operation_id, operators, _operand_bytes, _control_flow, _programs = operations[operation]
     if not operators:
         if operator is not None:
             raise SystemExit(f"{semantic_name}: operation {operation} takes no operator")
