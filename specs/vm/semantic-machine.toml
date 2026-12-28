@@ -7,12 +7,16 @@ name = "halt"
 id = 0
 operand_bytes = 0
 control_flow = false
+operators = { execute = 1 }
+programs = { execute = "halt" }
 
 [[operation]]
 name = "push_operand"
 id = 1
 operand_bytes = 4
 control_flow = false
+operators = { read = 1 }
+programs = { read = "push_i32_operand" }
 
 [[operation]]
 name = "binary"
@@ -29,6 +33,7 @@ id = 3
 operand_bytes = 0
 control_flow = false
 operators = { duplicate = 1, discard = 2 }
+programs = { duplicate = "duplicate", discard = "discard" }
 
 [[operation]]
 name = "local"
@@ -36,6 +41,7 @@ id = 4
 operand_bytes = 1
 control_flow = false
 operators = { load = 1, store = 2 }
+programs = { load = "load_local_u8", store = "store_local_u8" }
 
 [[operation]]
 name = "branch"
@@ -43,3 +49,4 @@ id = 5
 operand_bytes = 2
 control_flow = true
 operators = { always = 1, zero = 2 }
+programs = { always = "branch_i16", zero = "branch_zero_i16" }
