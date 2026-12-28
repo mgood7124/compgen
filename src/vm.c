@@ -115,11 +115,9 @@ static int run(struct vm *v) {
             if (!pop(v, &a)) return error(at, "stack underflow");
             break;
         case CGVM_OP_LOAD_LOCAL:
-            if (p[0] >= CGVM_LOCAL_LIMIT) return error(at, "local index out of range");
             if (!push(v, v->locals[p[0]])) return error(at, "stack overflow");
             break;
         case CGVM_OP_STORE_LOCAL:
-            if (p[0] >= CGVM_LOCAL_LIMIT) return error(at, "local index out of range");
             if (!pop(v, &v->locals[p[0]])) return error(at, "stack underflow");
             break;
         case CGVM_OP_JMP: case CGVM_OP_JZ: {
