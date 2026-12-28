@@ -32,15 +32,34 @@ widths = {"": 0, "u8": 1, "i16": 2, "i32": 4}
 semantic_defs = spec.get("semantic", [])
 if not isinstance(semantic_defs, list) or not semantic_defs:
     raise SystemExit("semantic definitions are required")
-primitives = set()
+operations = {
+    "halt": (0, None),
+    "push_operand": (1, None),
+    "binary": (2, {"add": 1, "sub": 2, "mul": 3, "div_s": 4, "eq": 5}),
+    "stack": (3, {"duplicate": 1, "discard": 2}),
+    "local": (4, {"load": 1, "store": 2}),
+    "branch": (5, {"always": 1, "zero": 2}),
+}
+semantic_defs_by_name = {}
 for definition in semantic_defs:
     semantic_name = definition.get("name")
+    operation = definition.get("operation")
+    operator = definition.get("operator")
     if (not isinstance(semantic_name, str) or not semantic_name.isidentifier()
-            or semantic_name in primitives):
+            or semantic_name in semantic_defs_by_name):
         raise SystemExit(f"invalid/duplicate semantic definition: {semantic_name!r}")
-    if definition.get("implementation") != "runtime-primitive":
-        raise SystemExit(f"unsupported semantic implementation for {semantic_name}")
-    primitives.add(semantic_name)
+    if operation not in operations:
+        raise SystemExit(f"unsupported generic semantic operation: {operation!r}")
+    operation_id, operators = operations[operation]
+    if operators is None:
+        if operator is not None:
+            raise SystemExit(f"{semantic_name}: operation {operation} takes no operator")
+        argument = 0
+    else:
+        if operator not in operators:
+            raise SystemExit(f"{semantic_name}: invalid {operation} operator {operator!r}")
+        argument = operators[operator]
+    semantic_defs_by_name[semantic_name] = (operation_id, argument)
 rows, opcodes, names, program = [], set(), set(), []
 for x in spec.get("instruction", []):
     name, op, operand = (x.get(k) for k in ("name", "opcode", "operands"))
@@ -51,7 +70,7 @@ for x in spec.get("instruction", []):
         raise SystemExit(f"invalid/duplicate opcode: {op!r}")
     if operand not in widths:
         raise SystemExit(f"unsupported operand description: {name}")
-    if not isinstance(semantics, list) or not semantics or any(s not in primitives for s in semantics):
+    if not isinstance(semantics, list) or not semantics or any(s not in semantic_defs_by_name for s in semantics):
         raise SystemExit(f"missing or unsupported semantic program: {name}")
     if not isinstance(x.get("pops"), int) or not isinstance(x.get("pushes"), int) or min(x["pops"], x["pushes"]) < 0:
         raise SystemExit(f"invalid stack effect: {name}")
@@ -89,13 +108,15 @@ out = [
     f"#define CGVM_LOCAL_LIMIT {spec['local_limit']}u",
     "#define CGVM_INSTRUCTION_LIMIT %du" % spec["instruction_limit"],
     "enum cgvm_opcode { " + ", ".join(f"CGVM_{r[0]} = {r[1]}" for r in rows) + " };",
-    "enum cgvm_semantic { " + ", ".join("CGVM_SEM_"+k.upper() for k in primitive_names) + " };",
+    "enum cgvm_primitive { CGVM_PRIM_HALT, CGVM_PRIM_PUSH_OPERAND, CGVM_PRIM_BINARY, CGVM_PRIM_STACK, CGVM_PRIM_LOCAL, CGVM_PRIM_BRANCH };",
     "enum cgvm_control_flow { CGVM_FLOW_NONE, CGVM_FLOW_RELATIVE_I16, CGVM_FLOW_CONDITIONAL_RELATIVE_I16 };",
-    "struct cgvm_instruction { uint8_t opcode, operand_bytes; uint16_t semantic_offset; uint8_t semantic_count, pops, pushes, control_flow; const char *name; };"
-    "static const enum cgvm_semantic cgvm_semantics[] = {",
+    "struct cgvm_semantic { uint8_t operation, argument; };",
+    "struct cgvm_instruction { uint8_t opcode, operand_bytes; uint16_t semantic_offset; uint8_t semantic_count, pops, pushes, control_flow; const char *name; };",
+    "static const struct cgvm_semantic cgvm_semantics[] = {",
 ]
-for op in program:
-    out.append(f"    CGVM_SEM_{op.upper()},")
+for name in program:
+    operation, argument = semantic_defs_by_name[name]
+    out.append(f"    {{{operation}, {argument}}},")
 out += ["};", "static const struct cgvm_instruction cgvm_instructions[] = {"]
 for name, op, width, offset, count, pops, pushes, flow in rows:
     flow_id = {"none": "CGVM_FLOW_NONE", "relative_i16": "CGVM_FLOW_RELATIVE_I16", "conditional_relative_i16": "CGVM_FLOW_CONDITIONAL_RELATIVE_I16"}[flow]
