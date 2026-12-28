@@ -35,7 +35,7 @@ test: all
 	sh tests/termux-smoke.sh
 	sh tests/vm-smoke.sh
 
-$(BUILD)/vm-spec.h: specs/vm/stack8.toml tools/gen-vm.py | $(BUILD)
+$(BUILD)/vm-spec.h: specs/vm/stack8.toml specs/vm/semantic-machine.toml tools/gen-vm.py | $(BUILD)
 	python3 tools/gen-vm.py $< $@
 
 $(BUILD)/cg-vm: src/vm.c $(BUILD)/vm-spec.h | $(BUILD)
