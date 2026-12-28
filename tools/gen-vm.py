@@ -73,6 +73,7 @@ out = [
     f"#define CGVM_FLAGS {container['flags']}u",
     f"#define CGVM_STACK_LIMIT {spec['stack_limit']}u",
     f"#define CGVM_LOCAL_LIMIT {spec['local_limit']}u",
+    "enum cgvm_opcode { " + ", ".join(f"CGVM_{r[0]} = {r[1]}" for r in rows) + " };",
     "enum cgvm_semantic { " + ", ".join("CGVM_SEM_"+k.upper() for k in primitive_names) + " };",
     "struct cgvm_instruction { uint8_t opcode, operand_bytes; uint16_t semantic_offset; uint8_t semantic_count, pops, pushes; const char *name; };",
     "static const enum cgvm_semantic cgvm_semantics[] = {",
