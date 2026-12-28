@@ -163,6 +163,50 @@ if readelf -r build/termux-merged.o | grep -q 'R_AARCH64_CALL26'; then
 fi
 readelf -s build/termux-merged.o | grep -q ' helper'
 readelf -x .text build/termux-merged.o | grep -q '02000094'
+# Merge initialized data and BSS from multiple objects, preserving local symbols.
+cat > build/termux-data-a.S <<'EOF'
+.text
+.global entry_a
+entry_a:
+    ret
+.data
+.local shared_local
+shared_local:
+    .word 11
+.global exported_a
+exported_a:
+    .word 22
+.bss
+.local scratch_local
+scratch_local:
+    .zero 16
+EOF
+cat > build/termux-data-b.S <<'EOF'
+.text
+.global entry_b
+entry_b:
+    ret
+.data
+.local shared_local
+shared_local:
+    .word 33
+.bss
+.local scratch_local
+scratch_local:
+    .zero 24
+EOF
+build/cg-termux --assemble build/termux-data-a.S --object build/termux-data-a.o
+build/cg-termux --assemble build/termux-data-b.S --object build/termux-data-b.o
+build/cg-ld-merge --merge build/termux-data-merged.o build/termux-data-a.o build/termux-data-b.o
+readelf -S build/termux-data-merged.o | grep -q '.data'
+readelf -S build/termux-data-merged.o | grep -q '.bss'
+readelf -sW build/termux-data-merged.o | awk '$8 == "shared_local" { n++; if ($5 != "LOCAL") exit 1 } END { if (n != 2) exit 1 }'
+readelf -sW build/termux-data-merged.o | awk '$8 == "scratch_local" { n++; if ($5 != "LOCAL") exit 1 } END { if (n != 2) exit 1 }'
+readelf -sW build/termux-data-merged.o | grep -Eq 'GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+exported_a'
+readelf -x .data build/termux-data-merged.o | grep -q '0b000000'
+readelf -x .data build/termux-data-merged.o | grep -q '16000000'
+readelf -x .data build/termux-data-merged.o | grep -q '21000000'
+readelf -S build/termux-data-merged.o | grep -Eq '\\.bss.*NOBITS'
 printf '.text\\nmain:\\n    unsupported w0\\n' > build/termux-invalid.S
 if build/cg-termux --assemble build/termux-invalid.S --object build/termux-invalid.o; then
   echo 'assembler accepted an unsupported instruction' >&2
