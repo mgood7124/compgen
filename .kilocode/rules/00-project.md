@@ -9,7 +9,7 @@ Kilo CLI is launched and runs inside an Ubuntu proot. The native target environm
 Examples, when `tsh` is available:
 ```sh
 tsh 'apt update'
-tsh 'apt install clang make binutils
+tsh 'apt install clang make binutils'
 tsh 'uname -m'
 tsh 'clang --version'
 ```
