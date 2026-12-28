@@ -41,6 +41,15 @@ result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-custom-machine.
                         stderr=subprocess.DEVNULL)
 assert result.returncode != 0, "generator accepted unsupported semantic machine version"
 
+# Malformed RPN programs are rejected during specification validation.
+bad_program = machine.replace('add = "lhs rhs add"', 'add = "lhs add"')
+Path("build/semantic-machine.toml").write_text(bad_program)
+Path("build/vm-custom-machine.toml").write_text(spec)
+result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-custom-machine.toml",
+                         "build/vm-bad-expression.h"], stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL)
+assert result.returncode != 0, "generator accepted an expression with stack underflow"
+
 # TOML booleans are Python integers by subclassing; schema integer fields
 # must reject booleans rather than silently treating true as 1.
 for old, new, label in [
