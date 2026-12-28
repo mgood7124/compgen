@@ -2,7 +2,7 @@
 name = "cgvm-stack8"
 architecture = "cgvm-stack8"
 endianness = "little"
-object_model = "../../object-model.toml"
+object_model = "../object-model.toml"
 container_definition = "stack8.toml"
 object_format = "cgvm"
 executable_kind = "bytecode"
