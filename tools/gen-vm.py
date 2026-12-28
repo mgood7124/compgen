@@ -25,6 +25,9 @@ for key in ("stack_limit", "local_limit"):
     if not isinstance(spec.get(key), int) or not 1 <= spec[key] <= 65536:
         raise SystemExit(f"{key} must be in [1, 65536]")
 
+if not isinstance(spec.get("instruction_limit"), int) or spec["instruction_limit"] < 1:
+    raise SystemExit("instruction_limit must be a positive integer")
+
 widths = {"": 0, "u8": 1, "i16": 2, "i32": 4}
 primitives = {
     "halt", "push_i32_operand", "binary_add", "binary_sub",
@@ -73,6 +76,7 @@ out = [
     f"#define CGVM_FLAGS {container['flags']}u",
     f"#define CGVM_STACK_LIMIT {spec['stack_limit']}u",
     f"#define CGVM_LOCAL_LIMIT {spec['local_limit']}u",
+    "#define CGVM_INSTRUCTION_LIMIT %du" % spec["instruction_limit"],
     "enum cgvm_opcode { " + ", ".join(f"CGVM_{r[0]} = {r[1]}" for r in rows) + " };",
     "enum cgvm_semantic { " + ", ".join("CGVM_SEM_"+k.upper() for k in primitive_names) + " };",
     "struct cgvm_instruction { uint8_t opcode, operand_bytes; uint16_t semantic_offset; uint8_t semantic_count, pops, pushes; const char *name; };",
