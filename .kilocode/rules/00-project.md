@@ -100,3 +100,32 @@ Before finishing a task:
 5. Commit coherent changes on `spec-driven-toolchain` with a descriptive message.
 6. Push only to `origin spec-driven-toolchain` when authorized by the task/context.
 7. If CI is triggered, inspect the actual workflow run and report its URL and conclusion.
+
+## Mandatory command-routing protocol (highest priority)
+Before running any shell command, classify it as Ubuntu-side or Termux-side. Kilo's current shell is Ubuntu proot. The fact that the checkout is under a /data/data/com.termux/... path, or that output mentions Termux paths, does not change the shell's execution environment.
+
+**Default rule: native-target operations MUST be explicitly invoked through tsh. Never run them bare.** This includes clang/cc/gcc when intended as the Termux compiler, make for a native Termux build, pkg-config for Termux dependencies, apt/pkg for Termux packages, native linkers/binutils, and execution of Android/Termux test binaries.
+
+Correct commands from the Ubuntu Kilo shell:
+```sh
+tsh uname -m
+tsh clang --version
+tsh pkg-config --cflags --libs json-c
+tsh make clean
+tsh make CC=clang
+tsh ./build/cg-termux
+```
+
+Ubuntu-side operations may run directly: Kilo, Git, source editing, host-only compiler/build tests, Python source generators, static analysis, and CI orchestration. If a build is intended to validate native Termux output, it is not an Ubuntu-side build even if the repository path is shared.
+
+Before the first native build in a session, explicitly verify both environments:
+```sh
+printf 'Ubuntu shell: '; uname -a
+printf 'Termux shell: '; tsh uname -a
+tsh sh -lc 'printf "PREFIX=%s\\n" "$PREFIX"; command -v clang; clang --version; command -v make'
+```
+Do not use Ubuntu's compiler, package database, headers, libraries, or pkg-config results to satisfy Termux dependencies. Do not infer environment identity from path strings or package installation messages; verify command execution through tsh.
+
+If tsh make cannot see the checkout or does not preserve the working directory, determine the actual Termux-visible checkout path. Then execute a single Termux shell command using that verified path, for example: tsh sh -lc 'cd /verified/path/to/compgen && make CC=clang'. Never guess the path, silently fall back to bare Ubuntu commands, or create a second checkout without checking the shared filesystem.
+
+When reporting a build, state explicitly whether it ran in Ubuntu proot or native Termux. A successful bare make is an Ubuntu host build and MUST NOT be reported as a Termux build.
