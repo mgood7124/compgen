@@ -74,7 +74,7 @@ main:
 .data
 .balign 8
 message:
-    .byte 65, 66, 67, -1
+    .byte 65,	66, 67, -1
 value:
     .word 305419896, -1
 .bss
