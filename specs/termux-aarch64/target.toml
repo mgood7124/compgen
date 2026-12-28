@@ -13,6 +13,7 @@ definition = "abi.cgdl"
 isa_definition = "isa.cgdl"
 language_grammar = "language.ebnf"
 debugger_definition = "debugger.cgdl"
+elf_definition = "elf64.toml"
 calling_convention = "aapcs64"
 data_model = "lp64"
 
