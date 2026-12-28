@@ -6,6 +6,14 @@ stack_limit = 256
 local_limit = 256
 entry_point = 0
 
+[container]
+magic = "CGVM"
+version = 1
+header_size = 16
+flags = 0
+code_size_width = 4
+entry_width = 4
+
 [[instruction]]
 name = "HALT"
 opcode = 0
