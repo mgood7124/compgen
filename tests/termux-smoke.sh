@@ -62,6 +62,31 @@ readelf -x .text build/termux-local-branch.o | grep -q '02000094'
 # Internal labels must remain local; only explicitly exported symbols are global.
 readelf -s build/termux-local-branch.o | grep -Eq 'LOCAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+helper'
 readelf -s build/termux-local-branch.o | grep -Eq 'GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+main'
+# Exercise initialized data and zero-filled BSS sections and their symbols.
+cat > build/termux-data-bss.S <<'EOF'
+.text
+.global main
+main:
+    ret
+.data
+.balign 8
+message:
+    .byte 65, 66, 67
+value:
+    .word 305419896
+.bss
+.balign 16
+scratch:
+    .zero 32
+EOF
+build/cg-termux --assemble build/termux-data-bss.S --object build/termux-data-bss.o
+readelf -S build/termux-data-bss.o | grep -q '.data'
+readelf -S build/termux-data-bss.o | grep -q '.bss'
+readelf -s build/termux-data-bss.o | grep -q 'message'
+readelf -s build/termux-data-bss.o | grep -q 'value'
+readelf -s build/termux-data-bss.o | grep -q 'scratch'
+readelf -x .data build/termux-data-bss.o | grep -q '414243'
+readelf -S build/termux-data-bss.o | grep -Eq '\\.bss.*NOBITS'
 # Export declarations apply even when they follow the corresponding label.
 cat > build/termux-late-global.S <<'EOF'
 .text
