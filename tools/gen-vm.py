@@ -74,19 +74,20 @@ for x in spec.get("instruction", []):
         raise SystemExit(f"missing or unsupported semantic program: {name}")
     if not isinstance(x.get("pops"), int) or not isinstance(x.get("pushes"), int) or min(x["pops"], x["pushes"]) < 0:
         raise SystemExit(f"invalid stack effect: {name}")
-    if semantics == ["branch_i16"] and operand != "i16":
-        raise SystemExit(f"{name}: branch_i16 requires i16 operand")
-    if semantics == ["branch_zero_i16"] and operand != "i16":
-        raise SystemExit(f"{name}: branch_zero_i16 requires i16 operand")
-    if semantics == ["push_i32_operand"] and operand != "i32":
-        raise SystemExit(f"{name}: push_i32_operand requires i32 operand")
-    if semantics in (["load_local_u8"], ["store_local_u8"]) and operand != "u8":
-        raise SystemExit(f"{name}: local semantic requires u8 operand")
+    semantic_program = [semantic_defs_by_name[item] for item in semantics]
+    required_widths = {1: 4, 4: 1, 5: 2}
+    for operation_id, _argument in semantic_program:
+        required = required_widths.get(operation_id)
+        if required is not None and widths[operand] != required:
+            raise SystemExit(f"{name}: semantic operation requires {required}-byte operand")
+    has_branch = any(operation_id == 5 for operation_id, _ in semantic_program)
     offset = len(program)
     program.extend(semantics)
     flow = x.get("control_flow", "none")
     if flow not in ("none", "relative_i16", "conditional_relative_i16"):
         raise SystemExit(f"unsupported control_flow for {name}: {flow}")
+    if (flow != "none") != has_branch:
+        raise SystemExit(f"{name}: control_flow metadata must agree with branch semantic operations")
     if flow != "none" and operand != "i16":
         raise SystemExit(f"{name}: relative control flow requires i16 operand")
     rows.append((name, op, widths[operand], offset, len(semantics), x["pops"], x["pushes"], flow))
@@ -96,7 +97,6 @@ if not rows or "HALT" not in names:
     raise SystemExit("instruction set must define HALT")
 
 magic_bytes = ", ".join(str(b) for b in magic.encode("ascii"))
-primitive_names = sorted(set(program))
 out = [
     "/* Generated; do not edit. */", "#ifndef CG_VM_SPEC_H", "#define CG_VM_SPEC_H",
     "#include <stdint.h>", "#include <stddef.h>",
