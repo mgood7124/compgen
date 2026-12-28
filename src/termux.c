@@ -204,8 +204,9 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     }
     for (size_t i = 0; i < reloc_count; ++i) {
         if (!relocs[i].symbol || !*relocs[i].symbol ||
-            relocs[i].offset + 4u > code_size ||
-            relocs[i].type != R_AARCH64_CALL26) { free(code); return -1; }
+            relocs[i].offset > code_size || code_size - relocs[i].offset < 4u ||
+            relocs[i].type != R_AARCH64_CALL26 ||
+            (str_size > UINT32_MAX)) { free(code); return -1; }
         if (checked_add(str_size, strlen(relocs[i].symbol) + 1u, &str_size)) { free(code); return -1; }
     }
     char *strings = calloc(str_size, 1);
@@ -228,7 +229,7 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     sym_count = 1u + text_sym_count + data_sym_count + bss_sym_count + reloc_count;
     if (sym_count > SIZE_MAX / sizeof(Elf64_Sym)) { free(strings); free(code); return -1; }
     sym_size = sym_count * sizeof(Elf64_Sym);
-    if (checked_add(sym_off, sym_size, &str_off) || checked_add(str_off, str_size, &shstr_off) ||
+    if (str_size > UINT32_MAX || checked_add(sym_off, sym_size, &str_off) || checked_add(str_off, str_size, &shstr_off) ||
         checked_add(shstr_off, sizeof(shstrings), &cursor) || checked_align(cursor, 8u, &shoff) ||
         checked_add(shoff, 8u * sizeof(Elf64_Shdr), &total)) {
         free(strings); free(code); return -1;
