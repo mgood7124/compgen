@@ -24,6 +24,22 @@ result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-invalid-semanti
                          "build/vm-invalid-semantic.h"], stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL)
 assert result.returncode != 0, "generator accepted an unknown semantic operator"
+
+machine = Path("specs/vm/semantic-machine.toml").read_text()
+Path("build/semantic-machine.toml").write_text(machine.replace("add = 1", "add = 9"))
+Path("build/vm-custom-machine.toml").write_text(spec)
+subprocess.run(["python3", "tools/gen-vm.py", "build/vm-custom-machine.toml",
+                "build/vm-custom-machine.h"], check=True)
+generated = Path("build/vm-custom-machine.h").read_text()
+assert "CGVM_BINARY_ADD = 9" in generated
+assert "{2, 9}" in generated, "semantic program did not use machine-defined operator ID"
+
+bad_machine = machine.replace('version = 1', 'version = 99', 1)
+Path("build/semantic-machine.toml").write_text(bad_machine)
+result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-custom-machine.toml",
+                         "build/vm-bad-machine.h"], stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL)
+assert result.returncode != 0, "generator accepted unsupported semantic machine version"
 PY
 python3 - <<'PY'
 from pathlib import Path
