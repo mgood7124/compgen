@@ -411,7 +411,7 @@ static int assemble_file(const char *assembly, const char *object) {
                 *used += n;
             } else {
                 for (;;) {
-                    while (*p == ' ' || *p == '\\t') ++p;
+                    while (*p == ' ' || *p == '\t') ++p;
                     char *end = NULL; errno = 0; long v = strtol(p, &end, 0);
                     long min = is_byte ? -128 : INT32_MIN, max = is_byte ? 255 : UINT32_MAX;
                     if (errno || end == p || v < min || (v >= 0 && (unsigned long)v > (unsigned long)max)) { free(src); return -1; }
@@ -420,7 +420,7 @@ static int assemble_file(const char *assembly, const char *object) {
                     if (section == 2 || width > 65536u - *used) { free(src); return -1; }
                     if (is_byte) data[data_size++] = (uint8_t)v;
                     else { put32le(data + data_size, (uint32_t)v); data_size += 4u; }
-                    p = end; while (*p == ' ' || *p == '\\t') ++p;
+                    p = end; while (*p == ' ' || *p == '\t') ++p;
                     if (!*p) break;
                     if (*p++ != ',') { free(src); return -1; }
                 }
