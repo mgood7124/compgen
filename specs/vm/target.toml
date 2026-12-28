@@ -7,6 +7,9 @@ container_definition = "stack8.toml"
 object_format = "cgvm"
 executable_kind = "bytecode"
 
+execution_environment = "hosted"
+environment_specification = "../target-environments.toml"
+
 [execution]
 engine = "cg-vm"
 entry_point = 0
