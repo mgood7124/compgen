@@ -1,0 +1,25 @@
+[elf]
+name = "ELF64 little-endian AArch64 relocatable object"
+class = 2
+data = 1
+machine = 183
+header_size = 64
+section_header_size = 64
+symbol_size = 24
+rela_size = 24
+
+[relocations.R_AARCH64_NONE]
+number = 0
+kind = "none"
+
+[relocations.R_AARCH64_CALL26]
+number = 283
+kind = "pc_relative"
+instruction_mask = 4227858432
+instruction_value = 2483027968
+field_mask = 67108863
+field_shift = 0
+scale = 4
+signed_bits = 26
+alignment = 4
+expression = "S+A-P"
