@@ -1,0 +1,36 @@
+schema = "CGEXEC"
+version = 1
+description = "Execution-environment contract shared by hosted and hardware targets"
+
+[environment.hosted]
+requires_os = true
+system_libraries = "target-defined"
+startup = "system-crt"
+entry = "platform-entry"
+examples = ["linux", "android", "windows", "macos"]
+
+[environment.freestanding]
+requires_os = false
+system_libraries = "none-by-default"
+startup = "target-defined"
+entry = "target-defined"
+examples = ["embedded-runtime", "kernel", "bootloader"]
+
+[environment.bare_metal]
+requires_os = false
+system_libraries = "none"
+startup = "reset-vector-or-hardware-entry"
+entry = "hardware-defined"
+requires_memory_map = true
+requires_startup_definition = true
+requires_stack_definition = true
+interrupts = "target-defined"
+device_registers = "target-defined"
+linker_layout = "target-defined"
+examples = ["microcontroller", "single-board-computer", "custom-hardware"]
+
+[profile_requirements]
+required = ["architecture", "endianness", "execution_environment", "object_model", "container_definition"]
+bare_metal_required = ["memory_map", "startup_definition", "entry_point", "stack"]
+bare_metal_optional = ["interrupt_vectors", "peripherals", "device_registers", "boot_protocol", "debug_transport"]
+container_is_independent = true
