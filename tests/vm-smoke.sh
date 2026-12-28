@@ -158,6 +158,22 @@ Path("build/custom/stack8.toml").write_text(spec)
 PY
 python3 tools/gen-vm.py build/custom/stack8.toml build/custom/vm-spec.h
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild/custom src/vm.c -o build/cg-vm-custom
+# Stateful operations are programs too: changing DUP to DISCARD changes execution.
+python3 - <<'PY'
+from pathlib import Path
+machine = Path("specs/vm/semantic-machine.toml").read_text()
+changed = machine.replace('duplicate = "duplicate"', 'duplicate = "discard"')
+assert changed != machine
+Path("build/custom/semantic-machine.toml").write_text(changed)
+PY
+python3 tools/gen-vm.py build/custom/stack8.toml build/custom/vm-stack-spec.h
+${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild/custom src/vm.c -o build/cg-vm-custom-stack
+cat > build/semantic-stack.asm <<'EOF'
+CONST_I32 42
+DUP
+HALT
+EOF
+python3 tools/asm-vm.py specs/vm/stack8.toml build/semantic-stack.asm build/semantic-stack.cgvm
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild src/vm.c -o build/cg-vm
 python3 tools/asm-vm.py specs/vm/stack8.toml examples/vm/add.asm build/assembled-add.cgvm
 python3 - <<'PY'
@@ -209,6 +225,7 @@ Path("build/vm-branch-into-operand.cgvm").write_bytes(container(bytes([10,0xfe,0
 PY
 test "$(build/cg-vm build/vm-add.cgvm)" = 42
 test "$(build/cg-vm-custom build/vm-add.cgvm)" = -4
+test "$(build/cg-vm-custom-stack build/semantic-stack.cgvm)" = ""
 test "$(build/cg-vm build/assembled-add.cgvm)" = 42
 test "$(build/cg-vm build/branch.cgvm)" = 42
 test "$(build/cg-vm build/vm-local.cgvm)" = 42
