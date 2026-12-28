@@ -85,7 +85,7 @@ Before each shell command, decide which environment the operation requires:
 Correct native commands:
 ```sh
 tsh 'apt update'
-tsh 'apt install clang make python binutils
+tsh 'apt install clang make python binutils'
 tsh 'clang --version'
 tsh 'pkg-config --cflags --libs json-c'
 tsh 'make clean'
