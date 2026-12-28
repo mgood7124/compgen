@@ -409,7 +409,7 @@ static int assemble_file(const char *assembly, const char *object) {
                     while (*p == ' ' || *p == '\\t') ++p;
                     char *end = NULL; errno = 0; long v = strtol(p, &end, 0);
                     long min = is_byte ? -128 : INT32_MIN, max = is_byte ? 255 : UINT32_MAX;
-                    if (errno || end == p || v < min || (unsigned long)v > (unsigned long)max) { free(src); return -1; }
+                    if (errno || end == p || v < min || (v >= 0 && (unsigned long)v > (unsigned long)max)) { free(src); return -1; }
                     size_t width = is_byte ? 1u : 4u;
                     size_t *used = section == 1 ? &data_size : &bss_size;
                     if (section == 2 || width > 65536u - *used) { free(src); return -1; }
