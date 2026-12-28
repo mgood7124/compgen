@@ -63,6 +63,21 @@ for definition in machine.get("operation", []):
         raise SystemExit(f"invalid semantic programs for {opname}")
     if programs and set(programs) != set(operators):
         raise SystemExit(f"{opname}: every operator must have exactly one semantic program")
+    for operator_name, expression in programs.items():
+        depth = 0
+        for token in expression.split():
+            if token in ("lhs", "rhs"):
+                depth += 1
+            elif token in ("add", "sub", "mul", "div_s", "eq"):
+                if depth < 2:
+                    raise SystemExit(f"{opname}.{operator_name}: expression stack underflow")
+                depth -= 1
+            else:
+                raise SystemExit(f"{opname}.{operator_name}: unknown expression token {token!r}")
+            if depth > 16:
+                raise SystemExit(f"{opname}.{operator_name}: expression stack limit exceeded")
+        if depth != 1:
+            raise SystemExit(f"{opname}.{operator_name}: expression must leave one result")
     operations[opname] = (opid, operators, operand_bytes, control_flow, programs)
     operation_ids.add(opid)
 if not operations:
