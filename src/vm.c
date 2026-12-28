@@ -84,7 +84,7 @@ static int eval_semantic_program(struct vm *v, const char *program,
             values[count++] = left == right;
         } else if (n == 4 && !memcmp(begin, "halt", 4)) {
             return 2;
-        } else if (n == 16 && !memcmp(begin, "push_i32_operand", 16)) {
+        } else if (n == 17 && !memcmp(begin, "push_i32_operand", 17)) {
             if (!push(v, (int32_t)read_u32le(operand)))
                 return error(at, "stack overflow");
         } else if (n == 9 && !memcmp(begin, "duplicate", 9)) {
