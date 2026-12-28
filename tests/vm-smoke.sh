@@ -46,10 +46,19 @@ assert result.returncode != 0, "generator accepted unsupported semantic machine 
 for old, new, label in [
     ("id = 0", "id = true", "boolean operation ID"),
     ("operand_bytes = 0", "operand_bytes = true", "boolean operand width"),
+]:
+    Path("build/semantic-machine.toml").write_text(machine.replace(old, new, 1))
+    Path("build/vm-invalid-type.toml").write_text(spec)
+    result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-invalid-type.toml",
+                             "build/vm-invalid-type.h"], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    assert result.returncode != 0, f"generator accepted {label}"
+
+Path("build/semantic-machine.toml").write_text(machine)
+for old, new, label in [
     ("pops = 0", "pops = true", "boolean stack effect"),
 ]:
-    candidate = spec.replace(old, new, 1)
-    Path("build/vm-invalid-type.toml").write_text(candidate)
+    Path("build/vm-invalid-type.toml").write_text(spec.replace(old, new, 1))
     result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-invalid-type.toml",
                              "build/vm-invalid-type.h"], stdout=subprocess.DEVNULL,
                             stderr=subprocess.DEVNULL)
