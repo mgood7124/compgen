@@ -1,6 +1,8 @@
 #!/bin/sh
 set -eu
 mkdir -p build
+# Copied specs resolve their sibling semantic-machine file from build/.
+cp specs/vm/semantic-machine.toml build/semantic-machine.toml
 python3 tools/gen-vm.py specs/vm/stack8.toml build/vm-spec.h
 grep -q 'CGVM_CONST_I32 = 1' build/vm-spec.h
 grep -q 'CGVM_HEADER_SIZE 16u' build/vm-spec.h
