@@ -4,7 +4,7 @@
 
 Move target-, language-, object-model-, container-format-, and tool-specific knowledge out of handwritten C branches and into validated specifications. The generator/runtime supplies generic parsing, validation, interpretation, code-emission, object manipulation, and operating-system integration algorithms. Generated tables and code specialize those algorithms for a selected target.
 
-The initial native target remains Android AArch64 inside Termux, using installed Termux headers, CRT, Bionic, loader, and system libraries; it is not an NDK cross compiler. The architecture-neutral VM is the first generated execution target; Z80 follows as the first physical CPU target.
+The initial native target remains Android AArch64 inside Termux, using installed Termux headers, CRT, Bionic, loader, and system libraries; it is not an NDK cross compiler. The architecture-neutral VM is the first generated execution target; Z80 follows as the first physical CPU target. Hosted, freestanding and bare-metal execution are separate target environments; bare-metal profiles describe hardware memory, reset/startup, stack, vectors and peripherals explicitly.
 
 ## Three independent layers
 
@@ -57,7 +57,9 @@ Authoring specifications
 - CGOM v1 is defined in `specs/object-model.toml` as a logical, container-independent object contract. It is a schema contract at this stage; existing ELF object writer/merger have not yet been migrated to consume it.
 - CGVM v1 is defined in `specs/vm/stack8.toml`. The VM generator emits opcode metadata and container constants. The interpreter consumes the generated opcode table and validates container header, version, flags, code length and entry point. The container uses a 16-byte little-endian header followed by bytecode; it is not ELF.
 - VM instructions include constants, integer arithmetic, stack/local operations, equality, relative branches and halt. The interpreter remains generic handwritten C dispatching generated operation identifiers; executable semantics are not themselves generated.
-- The VM still has no assembler/compiler, functions/call frames, dynamic imports, fuel limit or debug metadata.
+- A first VM assembler in `tools/asm-vm.py` consumes the VM TOML instruction table, resolves labels and relative branches, and emits CGVM containers. Its supported source surface is intentionally small: instructions, labels and `.entry`.
+- Execution-environment contracts now distinguish hosted, freestanding and bare-metal profiles. Bare-metal profiles require explicit memory map, startup definition, entry point and stack; interrupt vectors, peripherals, device registers, boot protocol and debug transport are optional target-described data. No board addresses or reset vectors are guessed.
+- The VM still has no compiler, functions/call frames, dynamic imports, fuel limit or debug metadata.
 - The AArch64 compiler parser, assembler grammar/instruction selection, ELF object construction, object merger, most linker policy and debugger remain handwritten or incomplete.
 
 ## Migration sequence
@@ -66,9 +68,9 @@ Authoring specifications
 
 Add the VM assembler and a small compiler that emit CGVM containers. Extend VM semantics through the specification and generated dispatch table, with fuel-limited execution and validation before execution. Add deterministic encoding/decoding tests.
 
-### 2. Z80 target
+### 2. Bare-metal profile and Z80 target
 
-Add a Z80 machine description, register/flag model, instruction encoding and decoding, assembler syntax and emulator-backed tests. Keep its output container independent of ELF.
+Add concrete board-independent memory-map/startup contracts, then a Z80 machine description, register/flag model, instruction encoding and decoding, assembler syntax and emulator-backed tests. Keep its output container independent of ELF. Follow with concrete microcontroller/board profiles only when their hardware manuals and exact memory maps are available.
 
 ### 3. Canonical specification IR
 
