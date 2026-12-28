@@ -83,3 +83,26 @@ For a native execution test, verify that the produced executable is an AArch64 A
 - Keep CI tests deterministic and safe to run on ordinary Linux.
 - Gate device-only tests explicitly and skip them with a clear reason when not running on Termux AArch64.
 - Treat compiler warnings as defects; follow the Makefile's strict warning policy.
+
+
+## Non-negotiable execution rule
+Kilo's interactive shell is Ubuntu proot. A Termux-looking working-directory path does not make commands execute in Termux. For every operation intended to use Termux packages, compilers, headers, libraries, linker, or runtime, prefix the command with tsh. Do not run the native operation bare and then infer the environment from its output.
+
+| Intent | Required invocation |
+|---|---|
+| Termux compiler identity | tsh clang --version |
+| Termux package install | tsh apt install <package> |
+| Termux pkg-config | tsh pkg-config --cflags --libs <package> |
+| Native Termux build | tsh make CC=clang |
+| Native Termux test | tsh make test-termux CC=clang |
+| Run Termux binary | tsh ./path/to/program |
+
+Before building, compare both environments using commands that actually execute in each shell:
+```sh
+uname -a
+tsh uname -a
+tsh sh -lc 'printf "PREFIX=%s\\n" "$PREFIX"; command -v clang; clang --version; command -v pkg-config'
+```
+A printed /data/data/com.termux/... path, pkg-config output, or repository location is not proof by itself. The decisive fact is whether the command was invoked through tsh.
+
+If the current directory is not available through the bridge, find and verify the checkout path from Termux before continuing. Use tsh sh -lc 'cd /verified/termux/path && make ...'; never guess the path and never silently substitute an Ubuntu build for a requested native build. Keep Ubuntu host builds separate and label them as such.
