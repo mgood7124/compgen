@@ -93,3 +93,45 @@ Generate register maps, unwind/debug register mappings, breakpoint encodings and
 - Do not generate or ship a replacement libc, CRT, dynamic loader or system libraries.
 - Do not require the Android NDK for the native Termux target.
 - Do not claim full specification coverage while handwritten paths still define behaviour independently.
+
+
+## Hard boundary: generated implementations, not metadata-driven handwritten tools
+
+A component is **not generated** merely because a handwritten implementation reads constants, tables, opcode IDs, relocation descriptors, or layouts from a specification. The specification must describe the component's behaviour, and generation must produce the executable implementation (or a declarative program consumed by a genuinely generic interpreter).
+
+### Allowed responsibilities
+
+- **Generator/orchestrator:** discover selected specifications, resolve imports/dependencies, validate and normalize them, select generic generation backends, invoke those backends, and write deterministic artifacts. It must not contain assembler, linker, compiler, object-format, ABI, or target execution policy.
+- **Generic runtime primitives:** reusable algorithms whose behaviour is independent of any selected target or tool. Examples include bounded byte readers/writers, expression evaluators, graph traversal, interval allocation, generic parsing machinery, and interpreters for explicitly specified semantic instruction sets.
+- **Specifications:** all policy and behaviour: grammar productions, semantic actions, instruction effects, encoding fields, relocation expressions, symbol binding/resolution rules, section ordering/alignment, layout constraints, diagnostics, command interfaces, and serialization layouts.
+- **Generated artifacts:** specialized executable code, tables, or declarative programs derived from the complete specification. Generated artifacts must be reproducible and tested against the specification.
+
+### Prohibited shortcuts
+
+1. A handwritten linker that reads generated ELF constants is still a handwritten linker.
+2. A handwritten assembler that reads generated opcode tables is still a handwritten assembler if its parsing, directives, operand rules, fixups, or instruction selection are hardcoded.
+3. A VM interpreter switch that maps instruction IDs to handwritten instruction semantics is not generated execution semantics. The specification must provide semantic programs and the runtime may only interpret generic semantic primitives.
+4. A format writer with hardcoded section indexes, field offsets, record ordering, or relocation cases is not generated from a format specification.
+5. A generator may not silently substitute a built-in default when a specification omits required behaviour.
+6. A component must not be marked complete while any behaviourally significant path remains handwritten outside the generic runtime boundary.
+
+### Required component lifecycle
+
+For each component, maintain the chain:
+
+`specification -> validated canonical component IR -> generator backend -> generated implementation -> conformance tests`.
+
+The generator backend itself must be reusable and policy-free. If a behaviour cannot be expressed in the specification language, extend that language or add a generic semantic primitive; do not add a target-specific branch to the generator or runtime.
+
+### Migration order and acceptance gates
+
+1. **VM semantics first:** replace instruction-ID semantic dispatch with specification-authored semantic programs, interpreted by a target-neutral semantic VM. The instruction table defines operand decoding and stack effects; semantic programs define actual effects. Add a fuel limit and validate instruction boundaries/branch destinations before execution.
+2. **VM assembler:** move lexical syntax, labels, directives, operand types, fixup kinds and diagnostics into assembler specifications. The assembler engine is a generic parser/relaxation/fixup engine, not a VM-specific Python assembler.
+3. **Canonical object model:** make object readers/writers consume CGOM rather than directly constructing format-specific structures.
+4. **Linker:** define a generic link-plan IR and specify symbol precedence, section grouping/order/alignment, address-space rules, archive extraction, relocation application and unresolved-symbol policy. Generate the linker implementation from this contract. Remove the handwritten `reloc-link.c` and `reloc-merge.c` implementations only after equivalent generated tools pass conformance tests.
+5. **Container adapters:** generate ELF and raw-binary serialization/deserialization from format schemas. No ELF-specific code may leak into the generic linker or CGOM.
+6. **Z80:** define instruction semantics, encodings, assembler syntax, ABI (where applicable), memory model and output layout entirely in specifications; reuse the same generic engines as the VM.
+
+### Current compliance status
+
+The current VM, AArch64 assembler/compiler and ELF linker are transitional prototypes, **not compliant generated implementations**. In particular, `src/vm.c` contains instruction-specific semantic dispatch; `tools/asm-vm.py` hardcodes VM assembly syntax and operand/fixup behaviour; `src/reloc-link.c` and `src/reloc-merge.c` are handwritten ELF/AArch64 linkers; and the AArch64 compiler contains hardcoded parsing/lowering/object construction. Generated metadata does not change those facts. The migration gates above are mandatory; do not describe these tools as fully generated until the hardcoded paths have been removed.
