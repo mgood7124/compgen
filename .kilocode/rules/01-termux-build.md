@@ -1,56 +1,85 @@
-# Termux build and test guidance
+# Build and test across Ubuntu proot and Termux
 
-The intended native environment is Android Termux on AArch64.
+Kilo runs inside Ubuntu proot. The compiler's intended native runtime and target are Android Termux on AArch64. Use the `tsh` bridge to execute commands in the real Termux environment.
 
-## Dependencies
-Use Termux packages where available:
+## Identify the two environments
+
+Ubuntu-side commands run normally:
 ```sh
-pkg update
-pkg install git clang make python binutils
-```
-
-Confirm the target before native-only tests:
-```sh
-uname -m
+uname -a
 clang --version
 ```
 
-## Build
-From the repository root:
+Termux-side commands run through `tsh`:
+```sh
+tsh uname -a
+tsh uname -m
+tsh printf '%s\\n' "$PREFIX"
+tsh clang --version
+```
+
+Never use Ubuntu's `uname`, compiler, libc, linker, or filesystem paths as evidence of the Termux environment.
+
+## Install Termux dependencies
+
+Use Termux's package manager through the bridge:
+```sh
+tsh apt update
+tsh apt upgrade
+tsh apt install git clang make python binutils
+```
+
+Do not run plain Ubuntu `apt` when the intention is to install Termux packages. Plain `apt` inside proot manages Ubuntu packages.
+
+## Build and test in Ubuntu
+
+Ubuntu builds are useful for host-side portability, static analysis, and CI-like checks. They do not prove native Termux ABI compatibility.
 ```sh
 make clean
 make CC=clang
-```
-
-Run the project tests:
-```sh
 make test-termux CC=clang
 ```
 
-Inspect available outputs:
-```sh
-find build -maxdepth 1 -type f -print
-```
-
-Use GCC as an additional compiler where installed and supported:
+Use Ubuntu GCC as an additional host compiler where installed:
 ```sh
 make clean
 make CC=gcc
 make test-termux CC=gcc
 ```
 
-Do not assume a host Linux test proves native Termux linking works. Native linking/execution checks must be run on an actual compatible Termux AArch64 device and their environment prerequisites must be stated.
+## Build and test in native Termux
+
+Run the actual native commands through `tsh`. First ensure the repository is accessible from Termux. If the shared path differs, determine the real Termux-visible path; do not guess or silently copy the repository to a different checkout.
+```sh
+tsh uname -m
+tsh clang --version
+tsh make clean
+tsh make CC=clang
+tsh make test-termux CC=clang
+```
+
+If the bridge cannot preserve the current working directory, pass the verified repository path explicitly, for example:
+```sh
+tsh sh -lc 'cd "$HOME/compgen" && make clean && make CC=clang && make test-termux CC=clang'
+```
+Replace `$HOME/compgen` only with a path confirmed to exist in Termux. Do not assume Ubuntu and Termux home directories are the same.
+
+For a native execution test, verify that the produced executable is an AArch64 Android/Termux binary and actually run it through the Termux environment. Record whether it was executed on-device.
 
 ## Native linking constraints
-- Use the Termux compiler driver and installed system toolchain/runtime where appropriate.
+- Use the Termux compiler driver and installed system toolchain/runtime.
+- Link against the installed Bionic libc and Termux system libraries.
+- Use the existing system startup objects and dynamic loader.
 - Do not download or require the Android NDK.
-- Do not create a private libc, CRT, or dynamic loader.
+- Do not bundle or create a private libc, CRT, or dynamic loader.
 - Do not hardcode library paths that are not discovered from the active Termux installation.
 - Preserve PIE/PIC and ABI requirements established by the target specifications.
 
 ## Test discipline
-- Add tests to the existing test harness rather than relying only on manual demonstrations.
+- Distinguish Ubuntu host tests, GitHub Actions tests, and native Termux device tests in every report.
+- A successful Ubuntu build does not prove native Termux linking or execution.
+- Add tests to the existing harness rather than relying only on manual demonstrations.
 - Test malformed ELF inputs and unsupported relocations as well as successful cases.
-- Keep tests deterministic and safe to run on ordinary Linux CI.
-- Gate device-only tests explicitly and skip them with a clear reason when not running in Termux AArch64.
+- Keep CI tests deterministic and safe to run on ordinary Linux.
+- Gate device-only tests explicitly and skip them with a clear reason when not running on Termux AArch64.
 - Treat compiler warnings as defects; follow the Makefile's strict warning policy.
