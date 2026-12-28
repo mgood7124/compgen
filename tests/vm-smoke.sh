@@ -61,7 +61,6 @@ if python3 tools/validate-target.py build/bare-metal-invalid.toml >/dev/null 2>&
     echo "bare-metal validator accepted missing stack" >&2
     exit 1
 fi
-PY
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild src/vm.c -o build/cg-vm
 python3 tools/asm-vm.py specs/vm/stack8.toml examples/vm/add.asm build/assembled-add.cgvm
 python3 - <<'PY'
