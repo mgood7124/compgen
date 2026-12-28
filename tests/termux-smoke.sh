@@ -62,6 +62,39 @@ readelf -x .text build/termux-local-branch.o | grep -q '02000094'
 # Internal labels must remain local; only explicitly exported symbols are global.
 readelf -s build/termux-local-branch.o | grep -Eq 'LOCAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+helper'
 readelf -s build/termux-local-branch.o | grep -Eq 'GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+main'
+# Export declarations apply even when they follow the corresponding label.
+cat > build/termux-late-global.S <<'EOF'
+.text
+main:
+    ret
+.global main
+helper:
+    ret
+EOF
+build/cg-termux --assemble build/termux-late-global.S --object build/termux-late-global.o
+readelf -s build/termux-late-global.o | grep -Eq 'GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+main'
+readelf -s build/termux-late-global.o | grep -Eq 'LOCAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+helper'
+cat > build/termux-undefined-global.S <<'EOF'
+.text
+.global missing_symbol
+main:
+    ret
+EOF
+if build/cg-termux --assemble build/termux-undefined-global.S --object build/termux-undefined-global.o; then
+  echo 'assembler accepted an exported symbol without a label' >&2
+  exit 1
+fi
+cat > build/termux-duplicate-global.S <<'EOF'
+.text
+.global main
+.global main
+main:
+    ret
+EOF
+if build/cg-termux --assemble build/termux-duplicate-global.S --object build/termux-duplicate-global.o; then
+  echo 'assembler accepted a duplicate export declaration' >&2
+  exit 1
+fi
 # Merge two objects and resolve an external call against a definition in the second.
 cat > build/termux-caller.S <<'EOF'
 .text
