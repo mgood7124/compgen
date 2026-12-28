@@ -40,6 +40,7 @@ operation_ids = set()
 for definition in machine.get("operation", []):
     opname, opid = definition.get("name"), definition.get("id")
     operators = definition.get("operators", {})
+    programs = definition.get("programs", {})
     operand_bytes = definition.get("operand_bytes")
     control_flow = definition.get("control_flow")
     if (not isinstance(opname, str) or not opname.isidentifier()
@@ -47,7 +48,8 @@ for definition in machine.get("operation", []):
             or not 0 <= opid <= 255 or opid in operation_ids):
         raise SystemExit(f"invalid/duplicate semantic operation: {opname!r}")
     if (type(operand_bytes) is not int or not 0 <= operand_bytes <= 255
-            or type(control_flow) is not bool or not isinstance(operators, dict)):
+            or type(control_flow) is not bool or not isinstance(operators, dict)
+            or not isinstance(programs, dict)):
         raise SystemExit(f"invalid semantic operation contract: {opname}")
     values = set()
     for operator_name, value in operators.items():
@@ -57,7 +59,11 @@ for definition in machine.get("operation", []):
         values.add(value)
     if not operators and "operators" in definition:
         raise SystemExit(f"empty operator map is not permitted for {opname}")
-    operations[opname] = (opid, operators, operand_bytes, control_flow)
+    if set(programs) - set(operators) or any(not isinstance(k, str) or not isinstance(v, str) or not v.strip() for k, v in programs.items()):
+        raise SystemExit(f"invalid semantic programs for {opname}")
+    if programs and set(programs) != set(operators):
+        raise SystemExit(f"{opname}: every operator must have exactly one semantic program")
+    operations[opname] = (opid, operators, operand_bytes, control_flow, programs)
     operation_ids.add(opid)
 if not operations:
     raise SystemExit("semantic machine must define operations")
@@ -145,6 +151,10 @@ out = [
     "enum cgvm_opcode { " + ", ".join(f"CGVM_{r[0]} = {r[1]}" for r in rows) + " };",
     "enum cgvm_primitive { " + ", ".join(f"CGVM_PRIM_{name.upper()} = {item[0]}" for name, item in operations.items()) + " };",
     *[f"enum cgvm_{name}_operator {{ " + ", ".join(f"CGVM_{name.upper()}_{operator.upper()} = {value}" for operator, value in item[1].items()) + " };" for name, item in operations.items() if item[1]],
+    "struct cgvm_operator_program { uint8_t operation, argument; const char *expression; };",
+    "static const struct cgvm_operator_program cgvm_operator_programs[] = {",
+    *[("    {" + str(item[0]) + ", " + str(item[1][operator]) + ', "' + expression + '"},') for name, item in operations.items() for operator, expression in item[4].items()],
+    "};",
     "enum cgvm_control_flow { CGVM_FLOW_NONE, CGVM_FLOW_RELATIVE_I16, CGVM_FLOW_CONDITIONAL_RELATIVE_I16 };",
     "struct cgvm_semantic { uint8_t operation, argument; };",
     "struct cgvm_instruction { uint8_t opcode, operand_bytes; uint16_t semantic_offset; uint8_t semantic_count, pops, pushes, control_flow; const char *name; };",
@@ -159,6 +169,7 @@ for name, op, width, offset, count, pops, pushes, flow in rows:
     out.append(f'    {{{op}, {width}, {offset}, {count}, {pops}, {pushes}, {flow_id}, "{name}"}},')
 out += [
     "};",
+    "#define CGVM_OPERATOR_PROGRAM_COUNT (sizeof(cgvm_operator_programs) / sizeof(cgvm_operator_programs[0]))",
     "#define CGVM_SEMANTIC_COUNT (sizeof(cgvm_semantics) / sizeof(cgvm_semantics[0]))",
     "#define CGVM_INSTRUCTION_COUNT (sizeof(cgvm_instructions) / sizeof(cgvm_instructions[0]))",
     "#endif", "",
