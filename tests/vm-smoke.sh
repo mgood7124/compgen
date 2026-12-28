@@ -6,6 +6,25 @@ grep -q 'CGVM_CONST_I32 = 1' build/vm-spec.h
 grep -q 'CGVM_HEADER_SIZE 16u' build/vm-spec.h
 python3 tools/gen-vm.py specs/vm/stack8.toml build/vm-spec-repeat.h
 cmp build/vm-spec.h build/vm-spec-repeat.h
+grep -q 'struct cgvm_semantic { uint8_t operation, argument; }' build/vm-spec.h
+grep -q 'CGVM_PRIM_BINARY' build/vm-spec.h
+# Semantic names are specification aliases, not runtime dispatch identifiers.
+python3 - <<'PY'
+from pathlib import Path
+import subprocess
+spec = Path("specs/vm/stack8.toml").read_text()
+renamed = spec.replace('"binary_add"', '"generic_sum"')
+Path("build/vm-renamed-semantic.toml").write_text(renamed)
+subprocess.run(["python3", "tools/gen-vm.py", "build/vm-renamed-semantic.toml",
+                "build/vm-renamed-semantic.h"], check=True)
+assert Path("build/vm-renamed-semantic.h").read_bytes() == Path("build/vm-spec.h").read_bytes()
+invalid = spec.replace('operator = "add"', 'operator = "not-an-operation"')
+Path("build/vm-invalid-semantic.toml").write_text(invalid)
+result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-invalid-semantic.toml",
+                         "build/vm-invalid-semantic.h"], stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL)
+assert result.returncode != 0, "generator accepted an unknown semantic operator"
+PY
 python3 - <<'PY'
 from pathlib import Path
 import tomllib
