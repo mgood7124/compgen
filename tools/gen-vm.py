@@ -1,0 +1,36 @@
+#!/usr/bin/env python3
+"""Generate VM opcode metadata from TOML."""
+import pathlib, sys, tomllib
+if len(sys.argv) != 3:
+    raise SystemExit("usage: gen-vm.py SPEC.toml OUTPUT.h")
+spec = tomllib.loads(pathlib.Path(sys.argv[1]).read_text())
+if spec.get("format") != "CGVM" or spec.get("version") != 1:
+    raise SystemExit("unsupported VM format/version")
+widths = {"": 0, "u8": 1, "i16": 2, "i32": 4}
+allowed = {"halt", "const_i32", "add", "sub", "mul", "div_s", "dup",
+           "drop", "load_local", "store_local", "jmp", "jz", "eq"}
+rows, opcodes, names = [], set(), set()
+for x in spec.get("instruction", []):
+    name, op, operand, operation = (x.get(k) for k in ("name", "opcode", "operands", "operation"))
+    if not isinstance(name, str) or not name.isidentifier() or name in names:
+        raise SystemExit(f"invalid/duplicate instruction name: {name!r}")
+    if not isinstance(op, int) or not 0 <= op <= 255 or op in opcodes:
+        raise SystemExit(f"invalid/duplicate opcode: {op!r}")
+    if operand not in widths or operation not in allowed:
+        raise SystemExit(f"unsupported instruction description: {name}")
+    if not isinstance(x.get("pops"), int) or not isinstance(x.get("pushes"), int) or min(x["pops"], x["pushes"]) < 0:
+        raise SystemExit(f"invalid stack effect: {name}")
+    names.add(name); opcodes.add(op)
+    rows.append((name, op, widths[operand], operation.upper(), x["pops"], x["pushes"]))
+if not rows or "HALT" not in names:
+    raise SystemExit("instruction set must define HALT")
+out = ["/* Generated; do not edit. */", "#ifndef CG_VM_SPEC_H", "#define CG_VM_SPEC_H",
+       "#include <stdint.h>", "#include <stddef.h>",
+       "enum cgvm_opcode { " + ", ".join(f"CGVM_{r[0]} = {r[1]}" for r in rows) + " };",
+       "enum cgvm_operation { " + ", ".join("CGVM_OP_"+k for k in sorted({r[3] for r in rows})) + " };",
+       "struct cgvm_instruction { uint8_t opcode, operand_bytes; enum cgvm_operation operation; uint8_t pops, pushes; const char *name; };",
+       "static const struct cgvm_instruction cgvm_instructions[] = {"]
+for name, op, width, operation, pops, pushes in rows:
+    out.append(f'    {{{op}, {width}, CGVM_OP_{operation}, {pops}, {pushes}, "{name}"}},')
+out += ["};", "#define CGVM_INSTRUCTION_COUNT (sizeof(cgvm_instructions) / sizeof(cgvm_instructions[0]))", "#endif", ""]
+pathlib.Path(sys.argv[2]).write_text("\n".join(out))
