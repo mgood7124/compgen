@@ -350,13 +350,26 @@ static int assemble_file(const char *assembly, const char *object) {
     uint32_t words[65536]; size_t count = 0;
     A64Relocation relocs[4096]; size_t reloc_count = 0;
     struct { char *name; uint32_t offset; } labels[4096]; size_t label_count = 0;
+    char *global_names[4096]; size_t global_count = 0;
     TextSymbol text_syms[4096]; size_t text_sym_count = 0;
     char *save = NULL;
     for (char *line = strtok_r(src, "\n", &save); line; line = strtok_r(NULL, "\n", &save)) {
         while (*line == ' ' || *line == '\t' || *line == '\r') ++line;
         size_t line_len = strlen(line);
         while (line_len && (line[line_len - 1] == ' ' || line[line_len - 1] == '\t' || line[line_len - 1] == '\r')) line[--line_len] = '\0';
-        if (!*line || *line == '.' || *line == '/' || *line == '#') continue;
+        if (!*line || *line == '/' || *line == '#') continue;
+        if (!strncmp(line, ".global ", 8) || !strncmp(line, ".globl ", 7)) {
+            char *name = line + (line[1] == 'g' && line[2] == 'l' && line[3] == 'o' && line[4] == 'b' && line[5] == 'a' ? 8 : 7);
+            while (*name == ' ' || *name == '\\t') ++name;
+            size_t n = strlen(name);
+            while (n && (name[n-1] == ' ' || name[n-1] == '\\t' || name[n-1] == '\\r')) name[--n] = '\\0';
+            if (!n || global_count == 4096u) { free(src); return -1; }
+            global_names[global_count] = strdup(name);
+            if (!global_names[global_count]) { free(src); return -1; }
+            ++global_count;
+            continue;
+        }
+        if (*line == '.') continue;
         if (line_len && line[line_len - 1] == ':') {
             line[line_len - 1] = '\0';
             if (!*line || label_count == 4096u) { free(src); return -1; }
@@ -378,8 +391,11 @@ static int assemble_file(const char *assembly, const char *object) {
                 text_syms[text_sym_count].name = labels[label_count - 1].name;
                 text_syms[text_sym_count].offset = labels[label_count - 1].offset;
                 text_syms[text_sym_count].size = 0;
-                text_syms[text_sym_count].binding = STB_LOCAL;
-                text_syms[text_sym_count].type = STT_NOTYPE;
+                int is_global = 0;
+                for (size_t g = 0; g < global_count; ++g)
+                    if (!strcmp(global_names[g], line)) { is_global = 1; break; }
+                text_syms[text_sym_count].binding = is_global ? STB_GLOBAL : STB_LOCAL;
+                text_syms[text_sym_count].type = is_global ? STT_FUNC : STT_NOTYPE;
                 ++text_sym_count;
             }
             continue;
@@ -447,10 +463,21 @@ static int assemble_file(const char *assembly, const char *object) {
             ++external_count;
         }
     }
+    /* ELF requires all local symbols to precede global/weak symbols. */
+    size_t local_count = 0;
+    for (size_t i = 0; i < text_sym_count; ++i)
+        if (text_syms[i].binding == STB_LOCAL) ++local_count;
+    TextSymbol ordered_syms[4096];
+    size_t local_at = 0, global_at = local_count;
+    for (size_t i = 0; i < text_sym_count; ++i) {
+        if (text_syms[i].binding == STB_LOCAL) ordered_syms[local_at++] = text_syms[i];
+        else ordered_syms[global_at++] = text_syms[i];
+    }
     int result = emit_words_object(object, words, count, relocs, external_count,
-                                   text_syms, text_sym_count,
+                                   ordered_syms, text_sym_count,
                                    NULL, 0, 1, NULL, 0, 0, 1, NULL, 0);
     for (size_t i = 0; i < label_count; ++i) free(labels[i].name);
+    for (size_t i = 0; i < global_count; ++i) free(global_names[i]);
     for (size_t i = 0; i < external_count; ++i) free((void *)relocs[i].symbol);
     return result;
 }
