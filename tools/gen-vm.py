@@ -65,6 +65,7 @@ for definition in machine.get("operation", []):
         raise SystemExit(f"{opname}: every operator must have exactly one semantic program")
     for operator_name, expression in programs.items():
         depth = 0
+        stateful = False
         for token in expression.split():
             if token in ("lhs", "rhs"):
                 depth += 1
@@ -77,13 +78,13 @@ for definition in machine.get("operation", []):
                            "branch_zero_i16"):
                 # Stateful generic semantic primitives consume/update VM state.
                 # Their operand and stack preconditions are checked at execution.
-                pass
+                stateful = True
             else:
                 raise SystemExit(f"{opname}.{operator_name}: unknown semantic token {token!r}")
             if depth > 16:
                 raise SystemExit(f"{opname}.{operator_name}: expression stack limit exceeded")
-        if depth != 1:
-            raise SystemExit(f"{opname}.{operator_name}: expression must leave one result")
+        if (not stateful and depth != 1) or (stateful and depth not in (0, 1)):
+            raise SystemExit(f"{opname}.{operator_name}: invalid final expression stack depth")
     operations[opname] = (opid, operators, operand_bytes, control_flow, programs)
     operation_ids.add(opid)
 if not operations:
