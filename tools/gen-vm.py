@@ -24,6 +24,8 @@ if (not isinstance(header_size, int) or header_size != 16
 for key in ("stack_limit", "local_limit"):
     if not isinstance(spec.get(key), int) or not 1 <= spec[key] <= 65536:
         raise SystemExit(f"{key} must be in [1, 65536]")
+if spec["local_limit"] < 256 and any(x.get("operands") == "u8" and x.get("operation") in {"load_local", "store_local"} for x in spec.get("instruction", [])):
+    raise SystemExit("u8 local operands require local_limit >= 256")
 
 widths = {"": 0, "u8": 1, "i16": 2, "i32": 4}
 allowed = {"halt", "const_i32", "add", "sub", "mul", "div_s", "dup",
