@@ -83,59 +83,78 @@ static int run(struct vm *v) {
         const struct cgvm_instruction *in = decode(v->code[v->pc++]);
         if (!in) return error(at, "unknown opcode");
         if (in->operand_bytes > v->size - v->pc) return error(at, "truncated operand");
-        const uint8_t *p = v->code + v->pc;
+        const uint8_t *operand = v->code + v->pc;
         v->pc += in->operand_bytes;
-        int32_t a, b;
-        switch (in->operation) {
-        case CGVM_OP_HALT: return 0;
-        case CGVM_OP_CONST_I32: {
-            uint32_t u = read_u32le(p);
-            if (!push(v, (int32_t)u)) return error(at, "stack overflow");
-            break;
-        }
-        case CGVM_OP_ADD: case CGVM_OP_SUB: case CGVM_OP_MUL:
-        case CGVM_OP_DIV_S: case CGVM_OP_EQ:
-            if (!pop(v, &b) || !pop(v, &a)) return error(at, "stack underflow");
-            if (in->operation == CGVM_OP_ADD) a = (int32_t)((uint32_t)a + (uint32_t)b);
-            else if (in->operation == CGVM_OP_SUB) a = (int32_t)((uint32_t)a - (uint32_t)b);
-            else if (in->operation == CGVM_OP_MUL) a = (int32_t)((uint32_t)a * (uint32_t)b);
-            else if (in->operation == CGVM_OP_EQ) a = (a == b);
-            else {
-                if (!b) return error(at, "division by zero");
-                if (a == INT32_MIN && b == -1) return error(at, "division overflow");
-                a /= b;
+        for (size_t i = 0; i < in->semantic_count; i++) {
+            enum cgvm_semantic semantic = cgvm_semantics[in->semantic_offset + i];
+            int32_t x, y;
+            switch (semantic) {
+            case CGVM_SEM_HALT:
+                return 0;
+            case CGVM_SEM_PUSH_I32_OPERAND:
+                if (!push(v, (int32_t)read_u32le(operand)))
+                    return error(at, "stack overflow");
+                break;
+            case CGVM_SEM_BINARY_ADD:
+            case CGVM_SEM_BINARY_SUB:
+            case CGVM_SEM_BINARY_MUL:
+            case CGVM_SEM_BINARY_DIV_S:
+            case CGVM_SEM_BINARY_EQ:
+                if (!pop(v, &y) || !pop(v, &x))
+                    return error(at, "stack underflow");
+                if (semantic == CGVM_SEM_BINARY_ADD)
+                    x = (int32_t)((uint32_t)x + (uint32_t)y);
+                else if (semantic == CGVM_SEM_BINARY_SUB)
+                    x = (int32_t)((uint32_t)x - (uint32_t)y);
+                else if (semantic == CGVM_SEM_BINARY_MUL)
+                    x = (int32_t)((uint32_t)x * (uint32_t)y);
+                else if (semantic == CGVM_SEM_BINARY_EQ)
+                    x = (x == y);
+                else {
+                    if (!y) return error(at, "division by zero");
+                    if (x == INT32_MIN && y == -1)
+                        return error(at, "division overflow");
+                    x /= y;
+                }
+                if (!push(v, x)) return error(at, "stack overflow");
+                break;
+            case CGVM_SEM_DUPLICATE_TOP:
+                if (!v->sp) return error(at, "stack underflow");
+                if (!push(v, v->stack[v->sp - 1]))
+                    return error(at, "stack overflow");
+                break;
+            case CGVM_SEM_DISCARD_TOP:
+                if (!pop(v, &x)) return error(at, "stack underflow");
+                break;
+            case CGVM_SEM_LOAD_LOCAL_U8:
+                if (!push(v, v->locals[operand[0]]))
+                    return error(at, "stack overflow");
+                break;
+            case CGVM_SEM_STORE_LOCAL_U8:
+                if (!pop(v, &v->locals[operand[0]]))
+                    return error(at, "stack underflow");
+                break;
+            case CGVM_SEM_BRANCH_I16:
+            case CGVM_SEM_BRANCH_ZERO_I16: {
+                int take = 1;
+                if (semantic == CGVM_SEM_BRANCH_ZERO_I16) {
+                    if (!pop(v, &x)) return error(at, "stack underflow");
+                    take = x == 0;
+                }
+                if (take) {
+                    int16_t displacement =
+                        (int16_t)((uint16_t)operand[0] |
+                                  (uint16_t)operand[1] << 8);
+                    int64_t destination = (int64_t)v->pc + displacement;
+                    if (destination < 0 || (uint64_t)destination >= v->size)
+                        return error(at, "branch out of range");
+                    v->pc = (size_t)destination;
+                }
+                break;
             }
-            if (!push(v, a)) return error(at, "stack overflow");
-            break;
-        case CGVM_OP_DUP:
-            if (!v->sp) return error(at, "stack underflow");
-            if (!push(v, v->stack[v->sp - 1])) return error(at, "stack overflow");
-            break;
-        case CGVM_OP_DROP:
-            if (!pop(v, &a)) return error(at, "stack underflow");
-            break;
-        case CGVM_OP_LOAD_LOCAL:
-            if (!push(v, v->locals[p[0]])) return error(at, "stack overflow");
-            break;
-        case CGVM_OP_STORE_LOCAL:
-            if (!pop(v, &v->locals[p[0]])) return error(at, "stack underflow");
-            break;
-        case CGVM_OP_JMP: case CGVM_OP_JZ: {
-            int take = 1;
-            if (in->operation == CGVM_OP_JZ) {
-                if (!pop(v, &a)) return error(at, "stack underflow");
-                take = (a == 0);
+            default:
+                return error(at, "unknown generated semantic primitive");
             }
-            if (take) {
-                int16_t d = (int16_t)((uint16_t)p[0] | (uint16_t)p[1] << 8);
-                int64_t dest = (int64_t)v->pc + d;
-                if (dest < 0 || (uint64_t)dest >= v->size)
-                    return error(at, "branch out of range");
-                v->pc = (size_t)dest;
-            }
-            break;
-        }
-        default: return error(at, "unimplemented generated operation");
         }
     }
 }
