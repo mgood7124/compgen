@@ -9,8 +9,8 @@ BUILD := build
 
 clean: ; rm -rf $(BUILD)
 
-.PHONY: all clean test test-android test-termux termux-elf-clean
-all: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android $(BUILD)/cg-termux $(BUILD)/cg-ld-reloc $(BUILD)/cg-ld-merge termux-elf-clean
+.PHONY: all clean test test-android test-termux test-vm termux-elf-clean
+all: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android $(BUILD)/cg-termux $(BUILD)/cg-ld-reloc $(BUILD)/cg-ld-merge $(BUILD)/cg-vm termux-elf-clean
 
 termux-elf-clean: $(BUILD)/compgen $(BUILD)/cgdb $(BUILD)/cg-android $(BUILD)/cg-termux $(BUILD)/cg-ld-reloc $(BUILD)/cg-ld-merge
 	@if command -v termux-elf-cleaner >/dev/null 2>&1; then \
@@ -33,6 +33,16 @@ test: all
 	sh tests/smoke.sh
 	sh tests/android-smoke.sh
 	sh tests/termux-smoke.sh
+	sh tests/vm-smoke.sh
+
+$(BUILD)/vm-spec.h: specs/vm/stack8.toml tools/gen-vm.py | $(BUILD)
+	python3 tools/gen-vm.py $< $@
+
+$(BUILD)/cg-vm: src/vm.c $(BUILD)/vm-spec.h | $(BUILD)
+	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(BUILD) src/vm.c -o $@
+
+test-vm: $(BUILD)/cg-vm
+	sh tests/vm-smoke.sh
 
 $(BUILD)/a64-encodings.h: specs/termux-aarch64/isa.cgdl tools/gen-a64-encodings.py | $(BUILD)
 	python3 tools/gen-a64-encodings.py $< $@
