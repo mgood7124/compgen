@@ -8,10 +8,10 @@ Kilo CLI is launched and runs inside an Ubuntu proot. The native target environm
 
 Examples, when `tsh` is available:
 ```sh
-tsh apt update
-tsh apt install clang make binutils
-tsh uname -m
-tsh clang --version
+tsh 'apt update'
+tsh 'apt install clang make binutils
+tsh 'uname -m'
+tsh 'clang --version'
 ```
 
 Important distinctions:
@@ -25,9 +25,9 @@ Important distinctions:
 
 Before native tests, establish the actual Termux environment:
 ```sh
-tsh uname -m
-tsh printf '%s\\n' "$PREFIX"
-tsh clang --version
+tsh 'uname -m'
+tsh 'printf "%s\\n" "$PREFIX"'
+tsh 'clang --version'
 ```
 If a command is unavailable through `tsh`, inspect the bridge's documented invocation rather than silently running the Ubuntu equivalent.
 
@@ -108,11 +108,11 @@ Before running any shell command, classify it as Ubuntu-side or Termux-side. Kil
 
 Correct commands from the Ubuntu Kilo shell:
 ```sh
-tsh uname -m
-tsh clang --version
-tsh pkg-config --cflags --libs json-c
-tsh make clean
-tsh make CC=clang
+tsh 'uname -m'
+tsh 'clang --version'
+tsh 'pkg-config --cflags --libs json-c'
+tsh 'make clean'
+tsh 'make CC=clang'
 tsh ./build/cg-termux
 ```
 
@@ -121,7 +121,7 @@ Ubuntu-side operations may run directly: Kilo, Git, source editing, host-only co
 Before the first native build in a session, explicitly verify both environments:
 ```sh
 printf 'Ubuntu shell: '; uname -a
-printf 'Termux shell: '; tsh uname -a
+printf 'Termux shell: '; tsh 'uname -a'
 tsh sh -lc 'printf "PREFIX=%s\\n" "$PREFIX"; command -v clang; clang --version; command -v make'
 ```
 Do not use Ubuntu's compiler, package database, headers, libraries, or pkg-config results to satisfy Termux dependencies. Do not infer environment identity from path strings or package installation messages; verify command execution through tsh.
