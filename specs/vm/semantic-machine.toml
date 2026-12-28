@@ -1,0 +1,43 @@
+schema = "CGVM-SEMANTIC-MACHINE"
+version = 1
+description = "Generic stack-machine semantic instruction vocabulary"
+
+[[operation]]
+name = "halt"
+id = 0
+operand_bytes = 0
+control_flow = false
+
+[[operation]]
+name = "push_operand"
+id = 1
+operand_bytes = 4
+control_flow = false
+
+[[operation]]
+name = "binary"
+id = 2
+operand_bytes = 0
+control_flow = false
+operators = { add = 1, sub = 2, mul = 3, div_s = 4, eq = 5 }
+
+[[operation]]
+name = "stack"
+id = 3
+operand_bytes = 0
+control_flow = false
+operators = { duplicate = 1, discard = 2 }
+
+[[operation]]
+name = "local"
+id = 4
+operand_bytes = 1
+control_flow = false
+operators = { load = 1, store = 2 }
+
+[[operation]]
+name = "branch"
+id = 5
+operand_bytes = 2
+control_flow = true
+operators = { always = 1, zero = 2 }
