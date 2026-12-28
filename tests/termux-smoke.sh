@@ -236,7 +236,7 @@ struct.pack_into("<Q", b, off + entsize + 16, 0)
 open("build/termux-file-symbol.o", "wb").write(b)
 PY
 build/cg-ld-merge --merge build/termux-file-symbol-merged.o build/termux-file-symbol.o build/termux-data-b.o
-readelf -sW build/termux-file-symbol-merged.o | grep -Eq 'FILE[[:space:]]+LOCAL[[:space:]]+ABS'
+readelf -sW build/termux-file-symbol-merged.o | grep -Eq 'FILE[[:space:]]+LOCAL.*ABS'
 printf '.text\\nmain:\\n    unsupported w0\\n' > build/termux-invalid.S
 if build/cg-termux --assemble build/termux-invalid.S --object build/termux-invalid.o; then
   echo 'assembler accepted an unsupported instruction' >&2
