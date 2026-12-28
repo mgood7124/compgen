@@ -9,7 +9,7 @@ Kilo CLI and its full TUI run inside an Ubuntu proot. The actual target environm
 Examples:
 ```sh
 tsh 'apt update'
-tsh 'apt install clang make binutils
+tsh 'apt install clang make binutils'
 tsh 'uname -m'
 tsh 'clang --version'
 ```
@@ -17,8 +17,8 @@ tsh 'clang --version'
 Use normal commands for Ubuntu-side repository editing, Git operations, host builds, and static analysis. Use `tsh` for Termux package management, native compiler/toolchain discovery, native builds, native linking, and execution tests.
 
 Do not confuse the environments:
-- Plain `apt` is Ubuntu's package manager; `tsh apt` is Termux's.
-- Plain `clang` is the Ubuntu compiler; `tsh clang` is the Termux compiler.
+- Plain `apt` is Ubuntu's package manager; `tsh 'apt ...'` is Termux's.
+- Plain `clang` is the Ubuntu compiler; `tsh 'clang ...'` is the Termux compiler.
 - Ubuntu's libc, linker, headers, sysroot, architecture report, and paths do not establish Termux/Bionic behavior.
 - Kilo itself runs in Ubuntu; do not invoke Kilo through `tsh`.
 - Confirm the Termux-visible repository path before running commands that need the checkout. The two environments may have different home directories or path views.
