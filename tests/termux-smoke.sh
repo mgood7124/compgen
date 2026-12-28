@@ -107,7 +107,7 @@ build/cg-termux --assemble build/termux-exported-data.S --object build/termux-ex
 readelf -sW build/termux-exported-data.o | grep -Eq 'GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+exported_value'
 readelf -x .data build/termux-data-bss.o | grep -q '414243ff'
 readelf -x .data build/termux-data-bss.o | grep -q 'ffffffff'
-readelf -S build/termux-data-bss.o | grep -Eq '\\.bss.*NOBITS'
+readelf -S build/termux-data-bss.o | grep -Eq '\.bss.*NOBITS'
 # Export declarations apply even when they follow the corresponding label.
 cat > build/termux-late-global.S <<'EOF'
 .text
@@ -211,7 +211,7 @@ readelf -sW build/termux-data-merged.o | grep -Eq 'GLOBAL[[:space:]]+DEFAULT[[:s
 readelf -x .data build/termux-data-merged.o | grep -q '0b000000'
 readelf -x .data build/termux-data-merged.o | grep -q '16000000'
 readelf -x .data build/termux-data-merged.o | grep -q '21000000'
-readelf -S build/termux-data-merged.o | grep -Eq '\\.bss.*NOBITS'
+readelf -S build/termux-data-merged.o | grep -Eq '\.bss.*NOBITS'
 # ELF local metadata symbols such as STT_FILE legitimately have an empty name.
 python3 - <<'PY'
 import struct
