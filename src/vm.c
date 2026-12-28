@@ -182,7 +182,7 @@ typedef int (*semantic_handler)(struct vm *, const struct cgvm_semantic *,
 static int semantic_halt(struct vm *v, const struct cgvm_semantic *s,
                          const uint8_t *operand, size_t at) {
     (void)v; (void)s; (void)operand; (void)at;
-    return 1;
+    return 2;
 }
 
 static int semantic_push_operand(struct vm *v, const struct cgvm_semantic *s,
@@ -283,8 +283,8 @@ static int run(struct vm *v) {
             semantic_handler handler = semantic_handlers[semantic->operation];
             if (!handler) return error(at, "unknown generic semantic operation");
             int status = handler(v, semantic, operand, at);
-            if (status > 0) return 0;
-            if (status < 0) return 1;
+            if (status == 2) return 0;
+            if (status != 0) return 1;
         }
     }
 }
