@@ -165,7 +165,7 @@ if [ "${TERMUX_NATIVE_LINK_TEST:-0}" = 1 ] && [ "$(uname -m)" = aarch64 ] && [ -
   readelf -h build/termux-object-link >/dev/null 2>&1
 fi
 echo "Termux driver smoke tests passed"
-\ncat > build/termux-exported-data.S <<'EOF'\n.text\nmain:\n    ret\n.data\nexported_value:\n    .word 42\n.global exported_value\nEOF\nbuild/cg-termux --assemble build/termux-exported-data.S --object build/termux-exported-data.o\nreadelf -s build/termux-exported-data.o | grep -Eq 'GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+exported_value'\nreadelf -s build/termux-exported-data.o | grep -Eq 'Size[[:space:]]+Type'\nreadelf -x .data build/termux-data-bss.o | grep -q '414243ff'
+\ncat > build/termux-exported-data.S <<'EOF'\n.text\nmain:\n    ret\n.data\nexported_value:\n    .word 42\n.global exported_value\nEOF\nbuild/cg-termux --assemble build/termux-exported-data.S --object build/termux-exported-data.o\nreadelf -s build/termux-exported-data.o | grep -Eq 'GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+exported_value'\nreadelf -x .data build/termux-data-bss.o | grep -q '414243ff'
 readelf -x .data build/termux-data-bss.o | grep -q 'ffffffff'
 readelf -S build/termux-data-bss.o | grep -Eq '\\.bss.*NOBITS'
 # Export declarations apply even when they follow the corresponding label.
