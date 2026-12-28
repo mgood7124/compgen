@@ -42,28 +42,34 @@ static int eval_expression(const char *expression, int32_t lhs, int32_t rhs,
                            int32_t *result) {
     int32_t values[16];
     size_t count = 0;
-    char *copy = strdup(expression);
-    if (!copy) return 0;
-    char *save = NULL;
-    for (char *token = strtok_r(copy, " ", &save); token;
-         token = strtok_r(NULL, " ", &save)) {
-        if (!strcmp(token, "lhs") || !strcmp(token, "rhs")) {
-            if (count == 16) { free(copy); return 0; }
-            values[count++] = !strcmp(token, "lhs") ? lhs : rhs;
+    const char *p = expression;
+    while (*p) {
+        while (*p == ' ') ++p;
+        if (!*p) break;
+        const char *begin = p;
+        while (*p && *p != ' ') ++p;
+        size_t n = (size_t)(p - begin);
+        if ((n == 3 && !memcmp(begin, "lhs", 3)) ||
+            (n == 3 && !memcmp(begin, "rhs", 3))) {
+            if (count == 16) return 0;
+            values[count++] = begin[0] == 'l' ? lhs : rhs;
             continue;
         }
-        if (count < 2) { free(copy); return 0; }
-        int32_t b = values[--count], a = values[--count];
-        if (!strcmp(token, "add")) values[count++] = (int32_t)((uint32_t)a + (uint32_t)b);
-        else if (!strcmp(token, "sub")) values[count++] = (int32_t)((uint32_t)a - (uint32_t)b);
-        else if (!strcmp(token, "mul")) values[count++] = (int32_t)((uint32_t)a * (uint32_t)b);
-        else if (!strcmp(token, "div_s")) {
-            if (!b || (a == INT32_MIN && b == -1)) { free(copy); return 0; }
-            values[count++] = a / b;
-        } else if (!strcmp(token, "eq")) values[count++] = (a == b);
-        else { free(copy); return 0; }
+        if (count < 2) return 0;
+        int32_t right = values[--count], left = values[--count];
+        if (n == 3 && !memcmp(begin, "add", 3))
+            values[count++] = (int32_t)((uint32_t)left + (uint32_t)right);
+        else if (n == 3 && !memcmp(begin, "sub", 3))
+            values[count++] = (int32_t)((uint32_t)left - (uint32_t)right);
+        else if (n == 3 && !memcmp(begin, "mul", 3))
+            values[count++] = (int32_t)((uint32_t)left * (uint32_t)right);
+        else if (n == 5 && !memcmp(begin, "div_s", 5)) {
+            if (!right || (left == INT32_MIN && right == -1)) return 0;
+            values[count++] = left / right;
+        } else if (n == 2 && !memcmp(begin, "eq", 2))
+            values[count++] = (left == right);
+        else return 0;
     }
-    free(copy);
     if (count != 1) return 0;
     *result = values[0];
     return 1;
