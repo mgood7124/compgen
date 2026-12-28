@@ -112,20 +112,16 @@ static int verify_code(const uint8_t *code, size_t size, size_t entry) {
         const struct cgvm_instruction *in = decode(code[pc++]);
         const uint8_t *operand = code + pc;
         pc += in->operand_bytes;
-        for (size_t i = 0; i < in->semantic_count; ++i) {
-            enum cgvm_semantic semantic =
-                cgvm_semantics[in->semantic_offset + i];
-            if (semantic == CGVM_SEM_BRANCH_I16 ||
-                semantic == CGVM_SEM_BRANCH_ZERO_I16) {
-                int16_t displacement = (int16_t)(
-                    (uint16_t)operand[0] | (uint16_t)operand[1] << 8);
-                int64_t destination = (int64_t)pc + displacement;
-                if (destination < 0 || (uint64_t)destination >= size ||
-                    !boundary[(size_t)destination]) {
-                    error(at, "branch target is not an instruction boundary");
-                    free(boundary);
-                    return 0;
-                }
+        if (in->control_flow == CGVM_FLOW_RELATIVE_I16 ||
+            in->control_flow == CGVM_FLOW_CONDITIONAL_RELATIVE_I16) {
+            int16_t displacement = (int16_t)(
+                (uint16_t)operand[0] | (uint16_t)operand[1] << 8);
+            int64_t destination = (int64_t)pc + displacement;
+            if (destination < 0 || (uint64_t)destination >= size ||
+                !boundary[(size_t)destination]) {
+                error(at, "branch target is not an instruction boundary");
+                free(boundary);
+                return 0;
             }
         }
     }
