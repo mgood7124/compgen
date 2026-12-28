@@ -361,9 +361,9 @@ static int assemble_file(const char *assembly, const char *object) {
         if (!*line || *line == '/' || *line == '#') continue;
         if (!strncmp(line, ".global ", 8) || !strncmp(line, ".globl ", 7)) {
             char *name = line + (line[1] == 'g' && line[2] == 'l' && line[3] == 'o' && line[4] == 'b' && line[5] == 'a' ? 8 : 7);
-            while (*name == ' ' || *name == '\\t') ++name;
+            while (*name == ' ' || *name == '\t') ++name;
             size_t n = strlen(name);
-            while (n && (name[n-1] == ' ' || name[n-1] == '\\t' || name[n-1] == '\\r')) name[--n] = '\\0';
+            while (n && (name[n-1] == ' ' || name[n-1] == '\t' || name[n-1] == '\r')) name[--n] = '\0';
             if (!n || global_count == 4096u) { free(src); return -1; }
             global_names[global_count] = strdup(name);
             if (!global_names[global_count]) { free(src); return -1; }
