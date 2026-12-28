@@ -181,7 +181,7 @@ The VM must be proven before moving on to Z80. Bare-metal support remains a requ
 ## 9. Current implementation is not yet the goal
 
 The current VM work is transitional. In particular:
-- The VM semantic vocabulary is still partly hardcoded in the generator and C runtime. The long-term direction is a generic semantic language/IR interpreted by reusable mechanisms, not an ever-growing fixed list of VM-specific primitives.
+- VM semantic operation and operator vocabularies are now declared in the separately versioned `specs/vm/semantic-machine.toml`; the generator consumes that file and emits the identifiers used by the C interpreter. The primitive algorithms themselves (arithmetic, stack/local access, and branches) remain handwritten generic runtime capabilities. The next architectural step is to describe more of those algorithms as reusable semantic IR rather than continually expanding a fixed primitive implementation.
 - The VM container/header layout still has fixed assumptions in the generator and must become data-driven.
 - The VM assembler still contains VM-specific parsing, directives, operand handling, and fixup logic. It must migrate to a reusable grammar, expression, symbol, directive, and fixup framework.
 - The VM needs structural validation, including instruction-boundary and branch-target validation, with relevant rules specified.
