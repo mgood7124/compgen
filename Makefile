@@ -42,6 +42,7 @@ $(BUILD)/cg-vm: src/vm.c $(BUILD)/vm-spec.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(BUILD) src/vm.c -o $@
 
 test-vm: $(BUILD)/cg-vm
+	python3 tools/asm-vm.py specs/vm/stack8.toml examples/vm/add.asm $(BUILD)/add.cgvm
 	sh tests/vm-smoke.sh
 
 $(BUILD)/a64-encodings.h: specs/termux-aarch64/isa.cgdl tools/gen-a64-encodings.py | $(BUILD)
