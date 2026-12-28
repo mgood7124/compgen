@@ -29,17 +29,41 @@ if not isinstance(spec.get("instruction_limit"), int) or spec["instruction_limit
     raise SystemExit("instruction_limit must be a positive integer")
 
 widths = {"": 0, "u8": 1, "i16": 2, "i32": 4}
+machine_path = pathlib.Path(sys.argv[1]).resolve().parent / spec.get("semantic_machine", "")
+if not spec.get("semantic_machine"):
+    raise SystemExit("semantic_machine specification path is required")
+machine = tomllib.loads(machine_path.read_text())
+if machine.get("schema") != "CGVM-SEMANTIC-MACHINE" or machine.get("version") != 1:
+    raise SystemExit("unsupported semantic machine schema/version")
+operations = {}
+operation_ids = set()
+for definition in machine.get("operation", []):
+    opname, opid = definition.get("name"), definition.get("id")
+    operators = definition.get("operators", {})
+    operand_bytes = definition.get("operand_bytes")
+    control_flow = definition.get("control_flow")
+    if (not isinstance(opname, str) or not opname.isidentifier()
+            or opname in operations or not isinstance(opid, int)
+            or not 0 <= opid <= 255 or opid in operation_ids):
+        raise SystemExit(f"invalid/duplicate semantic operation: {opname!r}")
+    if (not isinstance(operand_bytes, int) or operand_bytes < 0
+            or not isinstance(control_flow, bool) or not isinstance(operators, dict)):
+        raise SystemExit(f"invalid semantic operation contract: {opname}")
+    values = set()
+    for operator_name, value in operators.items():
+        if (not isinstance(operator_name, str) or not operator_name.isidentifier()
+                or not isinstance(value, int) or not 0 <= value <= 255 or value in values):
+            raise SystemExit(f"invalid/duplicate operator in {opname}")
+        values.add(value)
+    if not operators and "operators" in definition:
+        raise SystemExit(f"empty operator map is not permitted for {opname}")
+    operations[opname] = (opid, operators, operand_bytes, control_flow)
+    operation_ids.add(opid)
+if not operations:
+    raise SystemExit("semantic machine must define operations")
 semantic_defs = spec.get("semantic", [])
 if not isinstance(semantic_defs, list) or not semantic_defs:
     raise SystemExit("semantic definitions are required")
-operations = {
-    "halt": (0, None),
-    "push_operand": (1, None),
-    "binary": (2, {"add": 1, "sub": 2, "mul": 3, "div_s": 4, "eq": 5}),
-    "stack": (3, {"duplicate": 1, "discard": 2}),
-    "local": (4, {"load": 1, "store": 2}),
-    "branch": (5, {"always": 1, "zero": 2}),
-}
 semantic_defs_by_name = {}
 for definition in semantic_defs:
     semantic_name = definition.get("name")
@@ -49,9 +73,9 @@ for definition in semantic_defs:
             or semantic_name in semantic_defs_by_name):
         raise SystemExit(f"invalid/duplicate semantic definition: {semantic_name!r}")
     if operation not in operations:
-        raise SystemExit(f"unsupported generic semantic operation: {operation!r}")
-    operation_id, operators = operations[operation]
-    if operators is None:
+        raise SystemExit(f"unsupported semantic operation: {operation!r}")
+    operation_id, operators, _operand_bytes, _control_flow = operations[operation]
+    if not operators:
         if operator is not None:
             raise SystemExit(f"{semantic_name}: operation {operation} takes no operator")
         argument = 0
@@ -59,7 +83,7 @@ for definition in semantic_defs:
         if operator not in operators:
             raise SystemExit(f"{semantic_name}: invalid {operation} operator {operator!r}")
         argument = operators[operator]
-    semantic_defs_by_name[semantic_name] = (operation_id, argument)
+    semantic_defs_by_name[semantic_name] = (operation_id, argument, operation)
 rows, opcodes, names, program = [], set(), set(), []
 for x in spec.get("instruction", []):
     name, op, operand = (x.get(k) for k in ("name", "opcode", "operands"))
@@ -75,12 +99,12 @@ for x in spec.get("instruction", []):
     if not isinstance(x.get("pops"), int) or not isinstance(x.get("pushes"), int) or min(x["pops"], x["pushes"]) < 0:
         raise SystemExit(f"invalid stack effect: {name}")
     semantic_program = [semantic_defs_by_name[item] for item in semantics]
-    required_widths = {1: 4, 4: 1, 5: 2}
-    for operation_id, _argument in semantic_program:
-        required = required_widths.get(operation_id)
-        if required is not None and widths[operand] != required:
-            raise SystemExit(f"{name}: semantic operation requires {required}-byte operand")
-    has_branch = any(operation_id == 5 for operation_id, _ in semantic_program)
+    for operation_id, _argument, operation_name in semantic_program:
+        required = operations[operation_name][2]
+        if widths[operand] != required:
+            raise SystemExit(f"{name}: semantic operation {operation_name} requires {required}-byte operand")
+    has_branch = any(operations[operation_name][3]
+                     for _operation_id, _argument, operation_name in semantic_program)
     offset = len(program)
     program.extend(semantics)
     flow = x.get("control_flow", "none")
@@ -108,7 +132,7 @@ out = [
     f"#define CGVM_LOCAL_LIMIT {spec['local_limit']}u",
     "#define CGVM_INSTRUCTION_LIMIT %du" % spec["instruction_limit"],
     "enum cgvm_opcode { " + ", ".join(f"CGVM_{r[0]} = {r[1]}" for r in rows) + " };",
-    "enum cgvm_primitive { CGVM_PRIM_HALT, CGVM_PRIM_PUSH_OPERAND, CGVM_PRIM_BINARY, CGVM_PRIM_STACK, CGVM_PRIM_LOCAL, CGVM_PRIM_BRANCH };",
+    "enum cgvm_primitive { " + ", ".join(f"CGVM_PRIM_{name.upper()} = {item[0]}" for name, item in operations.items()) + " };",
     "enum cgvm_control_flow { CGVM_FLOW_NONE, CGVM_FLOW_RELATIVE_I16, CGVM_FLOW_CONDITIONAL_RELATIVE_I16 };",
     "struct cgvm_semantic { uint8_t operation, argument; };",
     "struct cgvm_instruction { uint8_t opcode, operand_bytes; uint16_t semantic_offset; uint8_t semantic_count, pops, pushes, control_flow; const char *name; };",
