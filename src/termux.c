@@ -266,6 +266,10 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     size_t first_global = 1u;
     for (size_t i = 0; i < text_sym_count; ++i)
         if (text_syms[i].binding == STB_LOCAL) ++first_global;
+    for (size_t i = 0; i < data_sym_count; ++i)
+        if (data_syms[i].binding == STB_LOCAL) ++first_global;
+    for (size_t i = 0; i < bss_sym_count; ++i)
+        if (bss_syms[i].binding == STB_LOCAL) ++first_global;
     sh[5].sh_link = 6; sh[5].sh_info = first_global;
     sh[5].sh_addralign = 8; sh[5].sh_entsize = sizeof(Elf64_Sym);
     sh[6].sh_name = 37; sh[6].sh_type = SHT_STRTAB;
