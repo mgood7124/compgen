@@ -26,7 +26,7 @@ Use Termux's package manager through the bridge:
 ```sh
 tsh 'apt update'
 tsh 'apt upgrade'
-tsh 'apt install git clang make python binutils
+tsh 'apt install git clang make python binutils'
 ```
 
 Do not run plain Ubuntu `apt` when the intention is to install Termux packages. Plain `apt` inside proot manages Ubuntu packages.
@@ -91,8 +91,8 @@ Kilo's interactive shell is Ubuntu proot. A Termux-looking working-directory pat
 | Intent | Required invocation |
 |---|---|
 | Termux compiler identity | tsh 'clang --version' |
-| Termux package install | tsh 'apt install <package> |
-| Termux pkg-config | tsh pkg-config --cflags --libs <package> |
+| Termux package install | tsh 'apt install <package>' |
+| Termux pkg-config | tsh 'pkg-config --cflags --libs <package>' |
 | Native Termux build | tsh 'make CC=clang' |
 | Native Termux test | tsh 'make test-termux CC=clang' |
 | Run Termux binary | tsh ./path/to/program |
