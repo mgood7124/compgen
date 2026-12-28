@@ -55,7 +55,7 @@ Use `tsh` so package operations target Termux rather than Ubuntu:
 ```sh
 tsh 'apt update'
 tsh 'apt upgrade'
-tsh 'apt install git clang make python binutils
+tsh 'apt install git clang make python binutils'
 ```
 
 For example, these query the actual Termux environment:
@@ -126,8 +126,8 @@ For any operation meant to use Termux's package manager, compiler, headers, libr
 |---|---|
 | Check Termux architecture | tsh 'uname -m' |
 | Check Termux compiler | tsh 'clang --version' |
-| Install Termux dependency | tsh 'apt install <package> |
-| Query Termux dependency flags | tsh pkg-config --cflags --libs <package> |
+| Install Termux dependency | tsh 'apt install <package>' |
+| Query Termux dependency flags | tsh 'pkg-config --cflags --libs <package>' |
 | Build for native Termux | tsh 'make CC=clang' |
 | Run native Termux test | tsh 'make test-termux CC=clang' |
 | Execute native binary | tsh ./build/program |
