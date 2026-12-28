@@ -20,6 +20,11 @@ model = tomllib.loads(object_model.read_text())
 assert model["schema"] == "CGOM"
 assert model["container"]["format_is_independent_of_object_model"] is True
 assert target["target"]["object_format"] == "cgvm"
+environment = tomllib.loads((target_path.parent / target["target"]["environment_specification"]).resolve().read_text())
+assert target["target"]["execution_environment"] == "hosted"
+assert set(("hosted", "freestanding", "bare_metal")) <= set(environment["environment"])
+bare = environment["profile_requirements"]["bare_metal_required"]
+assert set(("memory_map", "startup_definition", "entry_point", "stack")) == set(bare)
 PY
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild src/vm.c -o build/cg-vm
 python3 tools/asm-vm.py specs/vm/stack8.toml examples/vm/add.asm build/assembled-add.cgvm
