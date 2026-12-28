@@ -1,0 +1,99 @@
+format = "CGVM"
+version = 1
+description = "Architecture-neutral 8-bit opcode stack virtual machine"
+byte_order = "little"
+stack_limit = 256
+local_limit = 256
+entry_point = 0
+
+[[instruction]]
+name = "HALT"
+opcode = 0
+operands = ""
+pops = 0
+pushes = 0
+operation = "halt"
+[[instruction]]
+name = "CONST_I32"
+opcode = 1
+operands = "i32"
+pops = 0
+pushes = 1
+operation = "const_i32"
+[[instruction]]
+name = "ADD"
+opcode = 2
+operands = ""
+pops = 2
+pushes = 1
+operation = "add"
+[[instruction]]
+name = "SUB"
+opcode = 3
+operands = ""
+pops = 2
+pushes = 1
+operation = "sub"
+[[instruction]]
+name = "MUL"
+opcode = 4
+operands = ""
+pops = 2
+pushes = 1
+operation = "mul"
+[[instruction]]
+name = "DIV_S"
+opcode = 5
+operands = ""
+pops = 2
+pushes = 1
+operation = "div_s"
+[[instruction]]
+name = "DUP"
+opcode = 6
+operands = ""
+pops = 1
+pushes = 2
+operation = "dup"
+[[instruction]]
+name = "DROP"
+opcode = 7
+operands = ""
+pops = 1
+pushes = 0
+operation = "drop"
+[[instruction]]
+name = "LOAD_LOCAL"
+opcode = 8
+operands = "u8"
+pops = 0
+pushes = 1
+operation = "load_local"
+[[instruction]]
+name = "STORE_LOCAL"
+opcode = 9
+operands = "u8"
+pops = 1
+pushes = 0
+operation = "store_local"
+[[instruction]]
+name = "JMP"
+opcode = 10
+operands = "i16"
+pops = 0
+pushes = 0
+operation = "jmp"
+[[instruction]]
+name = "JZ"
+opcode = 11
+operands = "i16"
+pops = 1
+pushes = 0
+operation = "jz"
+[[instruction]]
+name = "EQ"
+opcode = 12
+operands = ""
+pops = 2
+pushes = 1
+operation = "eq"
