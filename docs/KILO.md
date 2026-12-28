@@ -8,9 +8,9 @@ Kilo CLI (including the full TUI) runs inside an Ubuntu proot. The project targe
 |---|---|
 | `apt ...` | Ubuntu |
 | `clang ...` | Ubuntu |
-| `tsh apt ...` | Termux |
-| `tsh clang ...` | Termux |
-| `tsh make ...` | Termux |
+| `tsh 'apt ...'` | Termux |
+| `tsh 'clang ...'` | Termux |
+| `tsh 'make ...'` | Termux |
 
 Use Ubuntu for Kilo, repository editing, Git, host builds, and static analysis. Use Termux via `tsh` for Termux package installation, native compiler discovery, native builds, Bionic linking, and device execution tests. Do not infer Termux behavior from Ubuntu tools or paths.
 
