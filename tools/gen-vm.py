@@ -29,12 +29,18 @@ if not isinstance(spec.get("instruction_limit"), int) or spec["instruction_limit
     raise SystemExit("instruction_limit must be a positive integer")
 
 widths = {"": 0, "u8": 1, "i16": 2, "i32": 4}
-primitives = {
-    "halt", "push_i32_operand", "binary_add", "binary_sub",
-    "binary_mul", "binary_div_s", "binary_eq", "duplicate_top",
-    "discard_top", "load_local_u8", "store_local_u8",
-    "branch_i16", "branch_zero_i16",
-}
+semantic_defs = spec.get("semantic", [])
+if not isinstance(semantic_defs, list) or not semantic_defs:
+    raise SystemExit("semantic definitions are required")
+primitives = set()
+for definition in semantic_defs:
+    semantic_name = definition.get("name")
+    if (not isinstance(semantic_name, str) or not semantic_name.isidentifier()
+            or semantic_name in primitives):
+        raise SystemExit(f"invalid/duplicate semantic definition: {semantic_name!r}")
+    if definition.get("implementation") != "runtime-primitive":
+        raise SystemExit(f"unsupported semantic implementation for {semantic_name}")
+    primitives.add(semantic_name)
 rows, opcodes, names, program = [], set(), set(), []
 for x in spec.get("instruction", []):
     name, op, operand = (x.get(k) for k in ("name", "opcode", "operands"))
@@ -59,7 +65,12 @@ for x in spec.get("instruction", []):
         raise SystemExit(f"{name}: local semantic requires u8 operand")
     offset = len(program)
     program.extend(semantics)
-    rows.append((name, op, widths[operand], offset, len(semantics), x["pops"], x["pushes"]))
+    flow = x.get("control_flow", "none")
+    if flow not in ("none", "relative_i16", "conditional_relative_i16"):
+        raise SystemExit(f"unsupported control_flow for {name}: {flow}")
+    if flow != "none" and operand != "i16":
+        raise SystemExit(f"{name}: relative control flow requires i16 operand")
+    rows.append((name, op, widths[operand], offset, len(semantics), x["pops"], x["pushes"], flow))
     names.add(name)
     opcodes.add(op)
 if not rows or "HALT" not in names:
@@ -79,14 +90,16 @@ out = [
     "#define CGVM_INSTRUCTION_LIMIT %du" % spec["instruction_limit"],
     "enum cgvm_opcode { " + ", ".join(f"CGVM_{r[0]} = {r[1]}" for r in rows) + " };",
     "enum cgvm_semantic { " + ", ".join("CGVM_SEM_"+k.upper() for k in primitive_names) + " };",
-    "struct cgvm_instruction { uint8_t opcode, operand_bytes; uint16_t semantic_offset; uint8_t semantic_count, pops, pushes; const char *name; };",
+    "enum cgvm_control_flow { CGVM_FLOW_NONE, CGVM_FLOW_RELATIVE_I16, CGVM_FLOW_CONDITIONAL_RELATIVE_I16 };",
+    "struct cgvm_instruction { uint8_t opcode, operand_bytes; uint16_t semantic_offset; uint8_t semantic_count, pops, pushes, control_flow; const char *name; };"
     "static const enum cgvm_semantic cgvm_semantics[] = {",
 ]
 for op in program:
     out.append(f"    CGVM_SEM_{op.upper()},")
 out += ["};", "static const struct cgvm_instruction cgvm_instructions[] = {"]
-for name, op, width, offset, count, pops, pushes in rows:
-    out.append(f'    {{{op}, {width}, {offset}, {count}, {pops}, {pushes}, "{name}"}},')
+for name, op, width, offset, count, pops, pushes, flow in rows:
+    flow_id = {"none": "CGVM_FLOW_NONE", "relative_i16": "CGVM_FLOW_RELATIVE_I16", "conditional_relative_i16": "CGVM_FLOW_CONDITIONAL_RELATIVE_I16"}[flow]
+    out.append(f'    {{{op}, {width}, {offset}, {count}, {pops}, {pushes}, {flow_id}, "{name}"}},')
 out += [
     "};",
     "#define CGVM_SEMANTIC_COUNT (sizeof(cgvm_semantics) / sizeof(cgvm_semantics[0]))",
