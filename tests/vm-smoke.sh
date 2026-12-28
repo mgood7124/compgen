@@ -40,6 +40,27 @@ result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-custom-machine.
                          "build/vm-bad-machine.h"], stdout=subprocess.DEVNULL,
                         stderr=subprocess.DEVNULL)
 assert result.returncode != 0, "generator accepted unsupported semantic machine version"
+
+# TOML booleans are Python integers by subclassing; schema integer fields
+# must reject booleans rather than silently treating true as 1.
+for old, new, label in [
+    ("id = 0", "id = true", "boolean operation ID"),
+    ("operand_bytes = 0", "operand_bytes = true", "boolean operand width"),
+    ("pops = 0", "pops = true", "boolean stack effect"),
+]:
+    candidate = spec.replace(old, new, 1)
+    Path("build/vm-invalid-type.toml").write_text(candidate)
+    result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-invalid-type.toml",
+                             "build/vm-invalid-type.h"], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    assert result.returncode != 0, f"generator accepted {label}"
+
+oversized = spec.replace("pops = 0", "pops = 256", 1)
+Path("build/vm-oversized-effect.toml").write_text(oversized)
+result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-oversized-effect.toml",
+                         "build/vm-oversized-effect.h"], stdout=subprocess.DEVNULL,
+                        stderr=subprocess.DEVNULL)
+assert result.returncode != 0, "generator accepted stack effect outside emitted field width"
 PY
 python3 - <<'PY'
 from pathlib import Path
