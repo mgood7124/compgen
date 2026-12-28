@@ -74,3 +74,40 @@ tsh make test-termux CC=clang
 ```
 
 If `tsh` does not preserve the working directory, use `tsh sh -lc 'cd /verified/termux/path && ...'`. Never invent that path.
+
+## Mandatory shell command routing
+This rule is mandatory for every agent and overrides assumptions based on the working-directory path or tool output. Kilo runs in Ubuntu proot. Native Termux commands must be executed through the tsh bridge. A shared checkout path such as /data/data/com.termux/files/home/compgen does not establish that the current shell is Termux.
+
+Before each shell command, decide which environment the operation requires:
+- Ubuntu: Git, editing, Kilo, host-only builds/tests, Python generators, static analysis.
+- Termux: package installation, Termux compiler and tool discovery, Termux pkg-config, native compilation, linking, and execution. Prefix these commands with tsh.
+
+Correct native commands:
+```sh
+tsh apt update
+tsh apt install clang make python binutils
+tsh clang --version
+tsh pkg-config --cflags --libs json-c
+tsh make clean
+tsh make CC=clang
+tsh make test-termux CC=clang
+tsh ./build/cg-termux
+```
+
+Incorrect for a native Termux task (these execute in Ubuntu):
+```sh
+apt install json-c
+clang --version
+pkg-config --cflags --libs json-c
+make CC=clang
+./build/cg-termux
+```
+
+Do not run a native operation bare and then rationalize it as Termux because its output contains Termux paths or package names. Verify the bridge explicitly:
+```sh
+printf 'Ubuntu: '; uname -a
+printf 'Termux: '; tsh uname -a
+tsh sh -lc 'printf "PREFIX=%s\\n" "$PREFIX"; command -v clang; clang --version'
+```
+
+If tsh cannot access the current checkout directory, determine the real Termux-visible path first and use tsh sh -lc 'cd /verified/path && ...'. Do not guess, silently fall back to Ubuntu, or create another checkout without checking the filesystem arrangement. In task reports, label every result as Ubuntu host, GitHub Actions, or native Termux; a bare make is never evidence of a Termux build.
