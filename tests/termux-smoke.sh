@@ -209,6 +209,34 @@ readelf -x .data build/termux-data-merged.o | grep -q '0b000000'
 readelf -x .data build/termux-data-merged.o | grep -q '16000000'
 readelf -x .data build/termux-data-merged.o | grep -q '21000000'
 readelf -S build/termux-data-merged.o | grep -Eq '\\.bss.*NOBITS'
+# ELF local metadata symbols such as STT_FILE legitimately have an empty name.
+python3 - <<'PY'
+import struct
+p = "build/termux-data-a.o"
+b = bytearray(open(p, "rb").read())
+shoff = struct.unpack_from("<Q", b, 40)[0]
+shentsize, shnum = struct.unpack_from("<HH", b, 58)
+symtab = None
+for i in range(shnum):
+    off = shoff + i * shentsize
+    if struct.unpack_from("<I", b, off + 4)[0] == 2:
+        symtab = (struct.unpack_from("<Q", b, off + 24)[0],
+                  struct.unpack_from("<Q", b, off + 32)[0],
+                  struct.unpack_from("<Q", b, off + 56)[0])
+        break
+assert symtab is not None
+off, size, entsize = symtab
+assert entsize == 24 and size >= 48
+# Convert the first local symbol after the mandatory null symbol to STT_FILE.
+struct.pack_into("<I", b, off + entsize, 0)
+b[off + entsize + 4] = 4
+struct.pack_into("<H", b, off + entsize + 6, 0xfff1)
+struct.pack_into("<Q", b, off + entsize + 8, 0)
+struct.pack_into("<Q", b, off + entsize + 16, 0)
+open("build/termux-file-symbol.o", "wb").write(b)
+PY
+build/cg-ld-merge --merge build/termux-file-symbol-merged.o build/termux-file-symbol.o build/termux-data-b.o
+readelf -sW build/termux-file-symbol-merged.o | grep -Eq 'FILE[[:space:]]+LOCAL[[:space:]]+ABS'
 printf '.text\\nmain:\\n    unsupported w0\\n' > build/termux-invalid.S
 if build/cg-termux --assemble build/termux-invalid.S --object build/termux-invalid.o; then
   echo 'assembler accepted an unsupported instruction' >&2
