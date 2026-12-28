@@ -3,9 +3,37 @@
 ## Project identity
 This repository is `mgood7124/compgen`, the Compiler generator project.
 
+## Development environment: Ubuntu proot plus Termux
+Kilo CLI is launched and runs inside an Ubuntu proot. The native target environment is the separate Android Termux installation. The `tsh` command is a bridge that executes its arguments in the real Termux environment as the Termux user.
+
+Examples, when `tsh` is available:
+```sh
+tsh apt update
+tsh apt install clang make binutils
+tsh uname -m
+tsh clang --version
+```
+
+Important distinctions:
+- Running `apt`, `clang`, `make`, or other commands normally inside Ubuntu uses Ubuntu's environment.
+- Prefixing a command with `tsh` runs that command in Termux, not Ubuntu.
+- Use Ubuntu tools for agent-side editing, Git operations, static analysis, and host-side tests where appropriate.
+- Use `tsh` for Termux package management, Termux compiler/toolchain discovery, native builds, native linking, and execution tests.
+- Do not assume Ubuntu's libc, headers, linker, sysroot, or paths represent Termux/Bionic.
+- Do not install or invoke the Android NDK. This is a native Termux toolchain project.
+- Kilo and its TUI remain in Ubuntu proot; do not try to launch Kilo through `tsh`.
+
+Before native tests, establish the actual Termux environment:
+```sh
+tsh uname -m
+tsh printf '%s\\n' "$PREFIX"
+tsh clang --version
+```
+If a command is unavailable through `tsh`, inspect the bridge's documented invocation rather than silently running the Ubuntu equivalent.
+
 ## Git safety and branch policy
 - The active development branch is `spec-driven-toolchain`.
-- Before editing, run `git status --short --branch` and `git branch --show-current`.
+- Before editing, run `git status --short --branch` and `git branch --show-current` in the repository's Git environment.
 - Fetch with `git fetch --all --prune`.
 - Update the development branch with `git pull --ff-only origin spec-driven-toolchain` when safe.
 - Do not develop on `main`; do not create a replacement branch unless explicitly requested.
@@ -52,20 +80,21 @@ Inspect the repository for the authoritative current state. Existing components 
 These components are incremental. Verify the current tree rather than assuming this list is exhaustive or unchanged.
 
 ## Development priorities
-Work from the existing roadmap and repository state. Important next milestones include:
+Work from the existing roadmap and repository state. The next concrete implementation priority identified during repository inspection is:
 1. ELF `.data` and `.bss` sections, alignment, and correct symbol/section handling.
-2. Robust symbol resolution across multiple object files.
-3. Archive support and a native `cg-ar`.
-4. Object inspection tools such as `cg-nm` and `cg-objdump`.
-5. A broader, specification-driven AArch64 assembler.
-6. MiniC expressions, types, functions, control flow, and code generation.
-7. Native linking that continues to use Termux system runtime components and libraries.
-8. End-to-end tests that compile, link, and execute programs on native Termux AArch64.
+2. Reconcile existing Termux-native ELF/ABI/dynamic-loader/system-library specifications with roadmap checkboxes; mark work complete only when supported by implementation and tests.
+3. Robust symbol resolution across multiple object files.
+4. Archive support and a native `cg-ar`.
+5. Object inspection tools such as `cg-nm` and `cg-objdump`.
+6. A broader, specification-driven AArch64 assembler.
+7. MiniC expressions, types, functions, control flow, and code generation.
+8. Native linking that continues to use Termux system runtime components and libraries.
+9. End-to-end tests that compile, link, and execute programs on native Termux AArch64.
 
 ## Completion checklist
 Before finishing a task:
 1. Review `git diff --check` and `git diff`.
-2. Build and run relevant tests.
+2. Build and run relevant Ubuntu-host and/or Termux-native tests, clearly distinguishing them.
 3. Update docs/specifications/tests as appropriate.
 4. Report exact commands and actual outcomes.
 5. Commit coherent changes on `spec-driven-toolchain` with a descriptive message.
