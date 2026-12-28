@@ -166,7 +166,7 @@ changed = machine.replace('duplicate = "duplicate"', 'duplicate = "discard"')
 assert changed != machine
 Path("build/custom/semantic-machine.toml").write_text(changed)
 PY
-python3 tools/gen-vm.py build/custom/stack8.toml build/custom/vm-stack-spec.h
+python3 tools/gen-vm.py build/custom/stack8.toml build/custom/vm-spec.h
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild/custom src/vm.c -o build/cg-vm-custom-stack
 cat > build/semantic-stack.asm <<'EOF'
 CONST_I32 42
