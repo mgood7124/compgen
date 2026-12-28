@@ -82,7 +82,7 @@ def assemble(spec_path, source_path):
         elif width == 4:
             code.extend(struct.pack("<i", number(operand, -(1 << 31), (1 << 31) - 1, source, lineno)))
         elif width == 2:
-            if ins["operation"] in {"jmp", "jz"} and operand in labels:
+            if any(s in {"branch_i16", "branch_zero_i16"} for s in ins["semantics"]) and operand in labels:
                 value = labels[operand] - (at + 1 + width)
                 if not -(1 << 15) <= value < (1 << 15):
                     fail(source, lineno, "branch target out of signed 16-bit range")
