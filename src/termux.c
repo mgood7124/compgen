@@ -349,6 +349,11 @@ static int assemble_file(const char *assembly, const char *object) {
     char *src = read_file(assembly);
     if (!src) return -1;
     uint32_t words[65536]; size_t count = 0;
+    uint8_t data[65536]; size_t data_size = 0, data_align = 1;
+    size_t bss_size = 0, bss_align = 1;
+    DataSymbol data_syms[4096], bss_syms[4096];
+    size_t data_sym_count = 0, bss_sym_count = 0;
+    int section = 0; /* 0=.text, 1=.data, 2=.bss */
     A64Relocation relocs[4096]; size_t reloc_count = 0;
     struct { char *name; uint32_t offset; } labels[4096]; size_t label_count = 0;
     char *global_names[4096]; size_t global_count = 0;
@@ -370,6 +375,53 @@ static int assemble_file(const char *assembly, const char *object) {
             ++global_count;
             continue;
         }
+        if (!strcmp(line, ".text")) { section = 0; continue; }
+        if (!strcmp(line, ".data") || !strcmp(line, ".section .data")) { section = 1; continue; }
+        if (!strcmp(line, ".bss") || !strcmp(line, ".section .bss")) { section = 2; continue; }
+        if (!strncmp(line, ".section ", 9)) { free(src); return -1; }
+        if (!strncmp(line, ".balign ", 8) || !strncmp(line, ".p2align ", 9)) {
+            int power = line[1] == 'p';
+            char *end = NULL; unsigned long v = strtoul(line + (power ? 9 : 8), &end, 0);
+            if (!end || *end || v > 16u || (power && v > 16u)) { free(src); return -1; }
+            size_t alignment = power ? ((size_t)1u << v) : (size_t)v;
+            if (!is_power_of_two(alignment)) { free(src); return -1; }
+            size_t *used = section == 1 ? &data_size : section == 2 ? &bss_size : NULL;
+            if (used) { size_t next; if (checked_align(*used, alignment, &next) || next > 65536u) { free(src); return -1; } *used = next; }
+            if (section == 1 && alignment > data_align) data_align = alignment;
+            if (section == 2 && alignment > bss_align) bss_align = alignment;
+            continue;
+        }
+        if (!strncmp(line, ".byte ", 6) || !strncmp(line, ".word ", 6) ||
+            !strncmp(line, ".zero ", 6) || !strncmp(line, ".space ", 7)) {
+            if (section == 0) { free(src); return -1; }
+            int is_byte = line[1] == 'b';
+            int is_zero = line[1] == 'z' || line[1] == 's';
+            const char *p = line + (is_byte || line[1] == 'w' ? 6 : line[1] == 'z' ? 6 : 7);
+            if (is_zero) {
+                char *end = NULL; unsigned long n = strtoul(p, &end, 0);
+                if (!end || *end || n > 65536u) { free(src); return -1; }
+                size_t *used = section == 1 ? &data_size : &bss_size;
+                if (n > 65536u - *used) { free(src); return -1; }
+                if (section == 1) memset(data + data_size, 0, n);
+                *used += n;
+            } else {
+                for (;;) {
+                    while (*p == ' ' || *p == '\\t') ++p;
+                    char *end = NULL; errno = 0; long v = strtol(p, &end, 0);
+                    long min = is_byte ? -128 : INT32_MIN, max = is_byte ? 255 : UINT32_MAX;
+                    if (errno || end == p || v < min || (unsigned long)v > (unsigned long)max) { free(src); return -1; }
+                    size_t width = is_byte ? 1u : 4u;
+                    size_t *used = section == 1 ? &data_size : &bss_size;
+                    if (section == 2 || width > 65536u - *used) { free(src); return -1; }
+                    if (is_byte) data[data_size++] = (uint8_t)v;
+                    else { put32le(data + data_size, (uint32_t)v); data_size += 4u; }
+                    p = end; while (*p == ' ' || *p == '\\t') ++p;
+                    if (!*p) break;
+                    if (*p++ != ',') { free(src); return -1; }
+                }
+            }
+            continue;
+        }
         if (*line == '.') continue;
         if (line_len && line[line_len - 1] == ':') {
             line[line_len - 1] = '\0';
@@ -382,6 +434,16 @@ static int assemble_file(const char *assembly, const char *object) {
             }
             for (size_t j = 0; j < label_count; ++j) {
                 if (!strcmp(labels[j].name, line)) { free(src); return -1; }
+            }
+            if (section != 0) {
+                DataSymbol *list = section == 1 ? data_syms : bss_syms;
+                size_t *n = section == 1 ? &data_sym_count : &bss_sym_count;
+                if (*n == 4096u) { free(src); return -1; }
+                list[*n].name = strdup(line);
+                if (!list[*n].name) { free(src); return -1; }
+                list[*n].offset = section == 1 ? data_size : bss_size;
+                list[*n].size = 0; ++*n;
+                continue;
             }
             labels[label_count].name = strdup(line);
             if (!labels[label_count].name) { free(src); return -1; }
@@ -398,6 +460,7 @@ static int assemble_file(const char *assembly, const char *object) {
             ++text_sym_count;
             continue;
         }
+        if (section != 0) { free(src); return -1; }
         char mnemonic[16] = {0}, reg[256] = {0}, imm[32] = {0}, shift[32] = {0};
         int fields = sscanf(line, "%15s %255[^,], %31[^,], %31s", mnemonic, reg, imm, shift);
         uint32_t word = 0;
@@ -499,7 +562,8 @@ static int assemble_file(const char *assembly, const char *object) {
     }
     int result = emit_words_object(object, words, count, relocs, external_count,
                                    ordered_syms, text_sym_count,
-                                   NULL, 0, 1, NULL, 0, 0, 1, NULL, 0);
+                                   data, data_size, data_align, data_syms, data_sym_count,
+                                   bss_size, bss_align, bss_syms, bss_sym_count);
     for (size_t i = 0; i < label_count; ++i) free(labels[i].name);
     for (size_t i = 0; i < global_count; ++i) free(global_names[i]);
     for (size_t i = 0; i < external_count; ++i) free((void *)relocs[i].symbol);
