@@ -72,8 +72,14 @@ for definition in machine.get("operation", []):
                 if depth < 2:
                     raise SystemExit(f"{opname}.{operator_name}: expression stack underflow")
                 depth -= 1
+            elif token in ("halt", "push_i32_operand", "duplicate", "discard",
+                           "load_local_u8", "store_local_u8", "branch_i16",
+                           "branch_zero_i16"):
+                # Stateful generic semantic primitives consume/update VM state.
+                # Their operand and stack preconditions are checked at execution.
+                pass
             else:
-                raise SystemExit(f"{opname}.{operator_name}: unknown expression token {token!r}")
+                raise SystemExit(f"{opname}.{operator_name}: unknown semantic token {token!r}")
             if depth > 16:
                 raise SystemExit(f"{opname}.{operator_name}: expression stack limit exceeded")
         if depth != 1:
