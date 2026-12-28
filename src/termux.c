@@ -135,6 +135,7 @@ typedef struct {
     const char *name;
     size_t offset;
     size_t size;
+    unsigned char binding;
 } DataSymbol;
 typedef struct {
     const char *name;
@@ -289,7 +290,7 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     for (size_t i = 0; i < data_sym_count; ++i) {
         size_t name_len = strlen(data_syms[i].name) + 1u;
         syms[sym_idx].st_name = (Elf64_Word)str_cursor;
-        syms[sym_idx].st_info = ELF64_ST_INFO(STB_GLOBAL, STT_OBJECT);
+        syms[sym_idx].st_info = ELF64_ST_INFO(data_syms[i].binding, STT_OBJECT);
         syms[sym_idx].st_other = STV_DEFAULT;
         syms[sym_idx].st_shndx = 3;
         syms[sym_idx].st_value = (Elf64_Addr)data_syms[i].offset;
@@ -301,7 +302,7 @@ static int emit_words_object(const char *path, const uint32_t *words, size_t wor
     for (size_t i = 0; i < bss_sym_count; ++i) {
         size_t name_len = strlen(bss_syms[i].name) + 1u;
         syms[sym_idx].st_name = (Elf64_Word)str_cursor;
-        syms[sym_idx].st_info = ELF64_ST_INFO(STB_GLOBAL, STT_OBJECT);
+        syms[sym_idx].st_info = ELF64_ST_INFO(bss_syms[i].binding, STT_OBJECT);
         syms[sym_idx].st_other = STV_DEFAULT;
         syms[sym_idx].st_shndx = 4;
         syms[sym_idx].st_value = (Elf64_Addr)bss_syms[i].offset;
@@ -442,7 +443,7 @@ static int assemble_file(const char *assembly, const char *object) {
                 list[*n].name = strdup(line);
                 if (!list[*n].name) { free(src); return -1; }
                 list[*n].offset = section == 1 ? data_size : bss_size;
-                list[*n].size = 0; ++*n;
+                list[*n].size = 0; list[*n].binding = STB_LOCAL; ++*n;
                 continue;
             }
             labels[label_count].name = strdup(line);
@@ -536,7 +537,13 @@ static int assemble_file(const char *assembly, const char *object) {
                 if (!strcmp(global_names[g], data_syms[j].name)) found_data = 1;
             for (size_t j = 0; j < bss_sym_count; ++j)
                 if (!strcmp(global_names[g], bss_syms[j].name)) found_data = 1;
-            if (found_data) continue; /* data/BSS symbols are emitted global */
+            if (found_data) {
+                for (size_t j = 0; j < data_sym_count; ++j)
+                    if (!strcmp(global_names[g], data_syms[j].name)) data_syms[j].binding = STB_GLOBAL;
+                for (size_t j = 0; j < bss_sym_count; ++j)
+                    if (!strcmp(global_names[g], bss_syms[j].name)) bss_syms[j].binding = STB_GLOBAL;
+                continue;
+            }
             fprintf(stderr, "cg-as: exported symbol has no label: %s\\n", global_names[g]);
             for (size_t k = 0; k < reloc_count; ++k) free((void *)relocs[k].symbol);
             for (size_t k = 0; k < label_count; ++k) free(labels[k].name);
@@ -556,11 +563,31 @@ static int assemble_file(const char *assembly, const char *object) {
                 for (size_t k = 0; k < global_count; ++k) free(global_names[k]);
                 return -1;
             }
+    /* Infer object sizes from the next label in each section, or section end. */
+    for (size_t i = 0; i < data_sym_count; ++i) {
+        size_t end = data_size;
+        for (size_t j = 0; j < data_sym_count; ++j)
+            if (data_syms[j].offset > data_syms[i].offset && data_syms[j].offset < end) end = data_syms[j].offset;
+        data_syms[i].size = end - data_syms[i].offset;
+    }
+    for (size_t i = 0; i < bss_sym_count; ++i) {
+        size_t end = bss_size;
+        for (size_t j = 0; j < bss_sym_count; ++j)
+            if (bss_syms[j].offset > bss_syms[i].offset && bss_syms[j].offset < end) end = bss_syms[j].offset;
+        bss_syms[i].size = end - bss_syms[i].offset;
+    }
     /* ELF requires all local symbols to precede global/weak symbols. */
     size_t local_count = 0;
     for (size_t i = 0; i < text_sym_count; ++i)
         if (text_syms[i].binding == STB_LOCAL) ++local_count;
     TextSymbol ordered_syms[4096];
+    DataSymbol ordered_data[4096], ordered_bss[4096];
+    size_t data_local = 0, bss_local = 0;
+    for (size_t i = 0; i < data_sym_count; ++i) if (data_syms[i].binding == STB_LOCAL) ++data_local;
+    for (size_t i = 0; i < bss_sym_count; ++i) if (bss_syms[i].binding == STB_LOCAL) ++bss_local;
+    size_t dl = 0, dg = data_local, bl = 0, bg = bss_local;
+    for (size_t i = 0; i < data_sym_count; ++i) ordered_data[data_syms[i].binding == STB_LOCAL ? dl++ : dg++] = data_syms[i];
+    for (size_t i = 0; i < bss_sym_count; ++i) ordered_bss[bss_syms[i].binding == STB_LOCAL ? bl++ : bg++] = bss_syms[i];
     size_t local_at = 0, global_at = local_count;
     for (size_t i = 0; i < text_sym_count; ++i) {
         if (text_syms[i].binding == STB_LOCAL) ordered_syms[local_at++] = text_syms[i];
@@ -568,8 +595,8 @@ static int assemble_file(const char *assembly, const char *object) {
     }
     int result = emit_words_object(object, words, count, relocs, external_count,
                                    ordered_syms, text_sym_count,
-                                   data, data_size, data_align, data_syms, data_sym_count,
-                                   bss_size, bss_align, bss_syms, bss_sym_count);
+                                   data, data_size, data_align, ordered_data, data_sym_count,
+                                   bss_size, bss_align, ordered_bss, bss_sym_count);
     for (size_t i = 0; i < label_count; ++i) free(labels[i].name);
     for (size_t i = 0; i < global_count; ++i) free(global_names[i]);
     for (size_t i = 0; i < external_count; ++i) free((void *)relocs[i].symbol);
