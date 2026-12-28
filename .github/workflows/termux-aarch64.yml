@@ -16,6 +16,18 @@ permissions:
   contents: read
 
 jobs:
+  vm-smoke:
+    name: VM semantic generation and execution (${{ matrix.compiler }})
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        compiler: [gcc, clang]
+    steps:
+      - uses: actions/checkout@v4
+      - name: Run VM generation, validation and execution tests
+        run: make clean test-vm CC=${{ matrix.compiler }}
+
   termux-host-build:
     name: Build and validate generated AArch64 objects (${{ matrix.compiler }})
     runs-on: ubuntu-24.04
