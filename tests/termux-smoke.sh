@@ -59,6 +59,9 @@ if readelf -r build/termux-local-branch.o | grep -q 'R_AARCH64_CALL26'; then
   exit 1
 fi
 readelf -x .text build/termux-local-branch.o | grep -q '02000094'
+# Internal labels must remain local; only explicitly exported symbols are global.
+readelf -s build/termux-local-branch.o | grep -Eq 'LOCAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+helper'
+readelf -s build/termux-local-branch.o | grep -Eq 'GLOBAL[[:space:]]+DEFAULT[[:space:]]+[0-9]+[[:space:]]+main'
 # Merge two objects and resolve an external call against a definition in the second.
 cat > build/termux-caller.S <<'EOF'
 .text
