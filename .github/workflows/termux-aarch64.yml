@@ -32,7 +32,9 @@ jobs:
       - name: Validate Termux target specifications
         run: python3 tests/termux-spec-smoke.py
       - name: Build Termux driver
-        run: make clean build/cg-termux build/cg-ld-reloc build/cg-ld-merge CC=${{ matrix.compiler }}
+        run: make clean build/cg-termux build/cg-ld-reloc build/cg-ld-merge build/cg-vm CC=${{ matrix.compiler }}
+      - name: Run VM smoke tests
+        run: make test-vm CC=${{ matrix.compiler }}
       - name: Run Termux target smoke tests
         run: make test-termux CC=${{ matrix.compiler }}
       - name: Verify generated ELF metadata
