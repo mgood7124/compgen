@@ -108,6 +108,7 @@ Path("build/vm-bad-flags.cgvm").write_bytes(container(bytes([0]), flags=1))
 Path("build/vm-bad-size.cgvm").write_bytes(container(bytes([0]), size=2))
 Path("build/vm-bad-entry.cgvm").write_bytes(container(bytes([0]), entry=1))
 Path("build/vm-short-header.cgvm").write_bytes(b"CGVM")
+Path("build/vm-branch-into-operand.cgvm").write_bytes(container(bytes([10,0xfe,0xff,0])))
 PY
 test "$(build/cg-vm build/vm-add.cgvm)" = 42
 test "$(build/cg-vm build/assembled-add.cgvm)" = 42
@@ -119,7 +120,8 @@ if build/cg-vm build/infinite.cgvm >/dev/null 2>&1; then
 fi
 for p in build/vm-divzero.cgvm build/vm-invalid-op.cgvm build/vm-truncated-op.cgvm \
          build/vm-bad-magic.cgvm build/vm-bad-version.cgvm build/vm-bad-flags.cgvm \
-         build/vm-bad-size.cgvm build/vm-bad-entry.cgvm build/vm-short-header.cgvm; do
+         build/vm-bad-size.cgvm build/vm-bad-entry.cgvm build/vm-short-header.cgvm \\
+         build/vm-branch-into-operand.cgvm; do
     if build/cg-vm "$p" >/dev/null 2>&1; then
         echo "unexpected success: $p" >&2
         exit 1
