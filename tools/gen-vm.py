@@ -133,6 +133,7 @@ out = [
     "#define CGVM_INSTRUCTION_LIMIT %du" % spec["instruction_limit"],
     "enum cgvm_opcode { " + ", ".join(f"CGVM_{r[0]} = {r[1]}" for r in rows) + " };",
     "enum cgvm_primitive { " + ", ".join(f"CGVM_PRIM_{name.upper()} = {item[0]}" for name, item in operations.items()) + " };",
+    *[f"enum cgvm_{name}_operator {{ " + ", ".join(f"CGVM_{name.upper()}_{operator.upper()} = {value}" for operator, value in item[1].items()) + " };" for name, item in operations.items() if item[1]],
     "enum cgvm_control_flow { CGVM_FLOW_NONE, CGVM_FLOW_RELATIVE_I16, CGVM_FLOW_CONDITIONAL_RELATIVE_I16 };",
     "struct cgvm_semantic { uint8_t operation, argument; };",
     "struct cgvm_instruction { uint8_t opcode, operand_bytes; uint16_t semantic_offset; uint8_t semantic_count, pops, pushes, control_flow; const char *name; };",
