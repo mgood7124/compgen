@@ -120,7 +120,7 @@ if build/cg-vm build/infinite.cgvm >/dev/null 2>&1; then
 fi
 for p in build/vm-divzero.cgvm build/vm-invalid-op.cgvm build/vm-truncated-op.cgvm \
          build/vm-bad-magic.cgvm build/vm-bad-version.cgvm build/vm-bad-flags.cgvm \
-         build/vm-bad-size.cgvm build/vm-bad-entry.cgvm build/vm-short-header.cgvm \\
+         build/vm-bad-size.cgvm build/vm-bad-entry.cgvm build/vm-short-header.cgvm \
          build/vm-branch-into-operand.cgvm; do
     if build/cg-vm "$p" >/dev/null 2>&1; then
         echo "unexpected success: $p" >&2
