@@ -4,6 +4,9 @@ mkdir -p build
 grep -q 'CG_A64_MOVZ_W' build/a64-encodings.h
 grep -q 'CG_A64_MOVK_W' build/a64-encodings.h
 grep -q 'CG_A64_RET' build/a64-encodings.h
+grep -q 'cg_elf_relocations' build/elf-spec.h
+grep -q 'R_AARCH64_CALL26' build/elf-spec.h
+grep -q 'CG_ELF_MACHINE 183' build/elf-spec.h
 build/cg-termux --source examples/android-aarch64/hello.c --assembly build/termux-smoke.S --object build/termux-smoke.o --cdir build/termux-smoke.json
 grep -q 'movz w0' build/termux-smoke.S
 readelf -h build/termux-smoke.o | grep -q 'REL (Relocatable file)'
