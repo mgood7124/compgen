@@ -66,11 +66,11 @@ Authoring specifications
 
 ### 1. VM execution target (current)
 
-Add the VM assembler and a small compiler that emit CGVM containers. Extend VM semantics through the specification and generated dispatch table, with fuel-limited execution and validation before execution. Add deterministic encoding/decoding tests.
+Add a small compiler that emits CGVM containers. Extend VM semantics through the specification and generated dispatch table, with fuel-limited execution and validation before execution. Add deterministic encoding/decoding tests.
 
 ### 2. Bare-metal profile and Z80 target
 
-Add concrete board-independent memory-map/startup contracts, then a Z80 machine description, register/flag model, instruction encoding and decoding, assembler syntax and emulator-backed tests. Keep its output container independent of ELF. Follow with concrete microcontroller/board profiles only when their hardware manuals and exact memory maps are available.
+Add a validator for concrete bare-metal profiles and reusable memory-map/startup contracts, then a Z80 machine description, register/flag model, instruction encoding and decoding, assembler syntax and emulator-backed tests. Keep its output container independent of ELF. Follow with concrete microcontroller/board profiles only when their hardware manuals and exact memory maps are available.
 
 ### 3. Canonical specification IR
 
