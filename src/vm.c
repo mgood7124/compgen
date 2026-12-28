@@ -77,8 +77,11 @@ static int load_container(const uint8_t *file, size_t file_size,
 }
 
 static int run(struct vm *v) {
+    size_t executed = 0;
     for (;;) {
         size_t at = v->pc;
+        if (++executed > CGVM_INSTRUCTION_LIMIT)
+            return error(at, "instruction limit exceeded");
         if (v->pc >= v->size) return error(at, "execution fell off program");
         const struct cgvm_instruction *in = decode(v->code[v->pc++]);
         if (!in) return error(at, "unknown opcode");
