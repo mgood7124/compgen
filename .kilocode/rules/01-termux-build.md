@@ -12,10 +12,10 @@ clang --version
 
 Termux-side commands run through `tsh`:
 ```sh
-tsh uname -a
-tsh uname -m
-tsh printf '%s\\n' "$PREFIX"
-tsh clang --version
+tsh 'uname -a'
+tsh 'uname -m'
+tsh 'printf "%s\\n" "$PREFIX"'
+tsh 'clang --version'
 ```
 
 Never use Ubuntu's `uname`, compiler, libc, linker, or filesystem paths as evidence of the Termux environment.
@@ -24,9 +24,9 @@ Never use Ubuntu's `uname`, compiler, libc, linker, or filesystem paths as evide
 
 Use Termux's package manager through the bridge:
 ```sh
-tsh apt update
-tsh apt upgrade
-tsh apt install git clang make python binutils
+tsh 'apt update'
+tsh 'apt upgrade'
+tsh 'apt install git clang make python binutils
 ```
 
 Do not run plain Ubuntu `apt` when the intention is to install Termux packages. Plain `apt` inside proot manages Ubuntu packages.
@@ -51,11 +51,11 @@ make test-termux CC=gcc
 
 Run the actual native commands through `tsh`. First ensure the repository is accessible from Termux. If the shared path differs, determine the real Termux-visible path; do not guess or silently copy the repository to a different checkout.
 ```sh
-tsh uname -m
-tsh clang --version
-tsh make clean
-tsh make CC=clang
-tsh make test-termux CC=clang
+tsh 'uname -m'
+tsh 'clang --version'
+tsh 'make clean'
+tsh 'make CC=clang'
+tsh 'make test-termux CC=clang'
 ```
 
 If the bridge cannot preserve the current working directory, pass the verified repository path explicitly, for example:
@@ -90,17 +90,17 @@ Kilo's interactive shell is Ubuntu proot. A Termux-looking working-directory pat
 
 | Intent | Required invocation |
 |---|---|
-| Termux compiler identity | tsh clang --version |
-| Termux package install | tsh apt install <package> |
+| Termux compiler identity | tsh 'clang --version' |
+| Termux package install | tsh 'apt install <package> |
 | Termux pkg-config | tsh pkg-config --cflags --libs <package> |
-| Native Termux build | tsh make CC=clang |
-| Native Termux test | tsh make test-termux CC=clang |
+| Native Termux build | tsh 'make CC=clang' |
+| Native Termux test | tsh 'make test-termux CC=clang' |
 | Run Termux binary | tsh ./path/to/program |
 
 Before building, compare both environments using commands that actually execute in each shell:
 ```sh
 uname -a
-tsh uname -a
+tsh 'uname -a'
 tsh sh -lc 'printf "PREFIX=%s\\n" "$PREFIX"; command -v clang; clang --version; command -v pkg-config'
 ```
 A printed /data/data/com.termux/... path, pkg-config output, or repository location is not proof by itself. The decisive fact is whether the command was invoked through tsh.
