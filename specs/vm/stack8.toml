@@ -1,5 +1,6 @@
 format = "CGVM"
 version = 1
+semantic_machine = "semantic-machine.toml"
 description = "Architecture-neutral 8-bit opcode stack virtual machine"
 byte_order = "little"
 stack_limit = 256
