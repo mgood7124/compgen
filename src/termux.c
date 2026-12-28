@@ -531,6 +531,12 @@ static int assemble_file(const char *assembly, const char *object) {
         for (i = 0; i < text_sym_count; ++i)
             if (!strcmp(global_names[g], text_syms[i].name)) break;
         if (i == text_sym_count) {
+            int found_data = 0;
+            for (size_t j = 0; j < data_sym_count; ++j)
+                if (!strcmp(global_names[g], data_syms[j].name)) found_data = 1;
+            for (size_t j = 0; j < bss_sym_count; ++j)
+                if (!strcmp(global_names[g], bss_syms[j].name)) found_data = 1;
+            if (found_data) continue; /* data/BSS symbols are emitted global */
             fprintf(stderr, "cg-as: exported symbol has no label: %s\\n", global_names[g]);
             for (size_t k = 0; k < reloc_count; ++k) free((void *)relocs[k].symbol);
             for (size_t k = 0; k < label_count; ++k) free(labels[k].name);
