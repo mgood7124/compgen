@@ -156,44 +156,44 @@ static int run(struct vm *v) {
                 if (!pop(v, &y) || !pop(v, &x))
                     return error(at, "stack underflow");
                 switch (semantic->argument) {
-                case 1: x = (int32_t)((uint32_t)x + (uint32_t)y); break;
-                case 2: x = (int32_t)((uint32_t)x - (uint32_t)y); break;
-                case 3: x = (int32_t)((uint32_t)x * (uint32_t)y); break;
-                case 4:
+                case CGVM_BINARY_ADD: x = (int32_t)((uint32_t)x + (uint32_t)y); break;
+                case CGVM_BINARY_SUB: x = (int32_t)((uint32_t)x - (uint32_t)y); break;
+                case CGVM_BINARY_MUL: x = (int32_t)((uint32_t)x * (uint32_t)y); break;
+                case CGVM_BINARY_DIV_S:
                     if (!y) return error(at, "division by zero");
                     if (x == INT32_MIN && y == -1)
                         return error(at, "division overflow");
                     x /= y;
                     break;
-                case 5: x = (x == y); break;
+                case CGVM_BINARY_EQ: x = (x == y); break;
                 default: return error(at, "unknown binary operator");
                 }
                 if (!push(v, x)) return error(at, "stack overflow");
                 break;
             case CGVM_PRIM_STACK:
-                if (semantic->argument == 1) {
+                if (semantic->argument == CGVM_STACK_DUPLICATE) {
                     if (!v->sp) return error(at, "stack underflow");
                     if (!push(v, v->stack[v->sp - 1]))
                         return error(at, "stack overflow");
-                } else if (semantic->argument == 2) {
+                } else if (semantic->argument == CGVM_STACK_DISCARD) {
                     if (!pop(v, &x)) return error(at, "stack underflow");
                 } else return error(at, "unknown stack operation");
                 break;
             case CGVM_PRIM_LOCAL:
-                if (semantic->argument == 1) {
+                if (semantic->argument == CGVM_LOCAL_LOAD) {
                     if (!push(v, v->locals[operand[0]]))
                         return error(at, "stack overflow");
-                } else if (semantic->argument == 2) {
+                } else if (semantic->argument == CGVM_LOCAL_STORE) {
                     if (!pop(v, &v->locals[operand[0]]))
                         return error(at, "stack underflow");
                 } else return error(at, "unknown local operation");
                 break;
             case CGVM_PRIM_BRANCH: {
-                int take = semantic->argument == 1;
-                if (semantic->argument == 2) {
+                int take = semantic->argument == CGVM_BRANCH_ALWAYS;
+                if (semantic->argument == CGVM_BRANCH_ZERO) {
                     if (!pop(v, &x)) return error(at, "stack underflow");
                     take = x == 0;
-                } else if (semantic->argument != 1) {
+                } else if (semantic->argument != CGVM_BRANCH_ALWAYS) {
                     return error(at, "unknown branch operation");
                 }
                 if (take) {
