@@ -20,88 +20,88 @@ opcode = 0
 operands = ""
 pops = 0
 pushes = 0
-operation = "halt"
+semantics = ["halt"]
 [[instruction]]
 name = "CONST_I32"
 opcode = 1
 operands = "i32"
 pops = 0
 pushes = 1
-operation = "const_i32"
+semantics = ["push_i32_operand"]
 [[instruction]]
 name = "ADD"
 opcode = 2
 operands = ""
 pops = 2
 pushes = 1
-operation = "add"
+semantics = ["binary_add"]
 [[instruction]]
 name = "SUB"
 opcode = 3
 operands = ""
 pops = 2
 pushes = 1
-operation = "sub"
+semantics = ["binary_sub"]
 [[instruction]]
 name = "MUL"
 opcode = 4
 operands = ""
 pops = 2
 pushes = 1
-operation = "mul"
+semantics = ["binary_mul"]
 [[instruction]]
 name = "DIV_S"
 opcode = 5
 operands = ""
 pops = 2
 pushes = 1
-operation = "div_s"
+semantics = ["binary_div_s"]
 [[instruction]]
 name = "DUP"
 opcode = 6
 operands = ""
 pops = 1
 pushes = 2
-operation = "dup"
+semantics = ["duplicate_top"]
 [[instruction]]
 name = "DROP"
 opcode = 7
 operands = ""
 pops = 1
 pushes = 0
-operation = "drop"
+semantics = ["discard_top"]
 [[instruction]]
 name = "LOAD_LOCAL"
 opcode = 8
 operands = "u8"
 pops = 0
 pushes = 1
-operation = "load_local"
+semantics = ["load_local_u8"]
 [[instruction]]
 name = "STORE_LOCAL"
 opcode = 9
 operands = "u8"
 pops = 1
 pushes = 0
-operation = "store_local"
+semantics = ["store_local_u8"]
 [[instruction]]
 name = "JMP"
 opcode = 10
 operands = "i16"
 pops = 0
 pushes = 0
-operation = "jmp"
+semantics = ["branch_i16"]
 [[instruction]]
 name = "JZ"
 opcode = 11
 operands = "i16"
 pops = 1
 pushes = 0
-operation = "jz"
+semantics = ["branch_zero_i16"]
 [[instruction]]
 name = "EQ"
 opcode = 12
 operands = ""
 pops = 2
 pushes = 1
-operation = "eq"
+semantics = ["binary_eq"]
