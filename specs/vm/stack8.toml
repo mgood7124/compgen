@@ -109,44 +109,55 @@ pops = 2
 pushes = 1
 semantics = ["binary_eq"]
 
-# Semantic names are declared by the specification. The runtime primitive
-# identifiers are a deliberately small, target-neutral execution vocabulary.
+# Semantic names are aliases for operations in the generic semantic VM.
+# The operation vocabulary is the interpreter's target-neutral instruction set.
 [[semantic]]
 name = "halt"
-implementation = "runtime-primitive"
+operation = "halt"
 [[semantic]]
 name = "push_i32_operand"
-implementation = "runtime-primitive"
+operation = "push_operand"
 [[semantic]]
 name = "binary_add"
-implementation = "runtime-primitive"
+operation = "binary"
+operator = "add"
 [[semantic]]
 name = "binary_sub"
-implementation = "runtime-primitive"
+operation = "binary"
+operator = "sub"
 [[semantic]]
 name = "binary_mul"
-implementation = "runtime-primitive"
+operation = "binary"
+operator = "mul"
 [[semantic]]
 name = "binary_div_s"
-implementation = "runtime-primitive"
+operation = "binary"
+operator = "div_s"
 [[semantic]]
 name = "binary_eq"
-implementation = "runtime-primitive"
+operation = "binary"
+operator = "eq"
 [[semantic]]
 name = "duplicate_top"
-implementation = "runtime-primitive"
+operation = "stack"
+operator = "duplicate"
 [[semantic]]
 name = "discard_top"
-implementation = "runtime-primitive"
+operation = "stack"
+operator = "discard"
 [[semantic]]
 name = "load_local_u8"
-implementation = "runtime-primitive"
+operation = "local"
+operator = "load"
 [[semantic]]
 name = "store_local_u8"
-implementation = "runtime-primitive"
+operation = "local"
+operator = "store"
 [[semantic]]
 name = "branch_i16"
-implementation = "runtime-primitive"
+operation = "branch"
+operator = "always"
 [[semantic]]
 name = "branch_zero_i16"
-implementation = "runtime-primitive"
+operation = "branch"
+operator = "zero"
