@@ -22,6 +22,27 @@ assert model["container"]["format_is_independent_of_object_model"] is True
 assert target["target"]["object_format"] == "cgvm"
 PY
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild src/vm.c -o build/cg-vm
+python3 tools/asm-vm.py specs/vm/stack8.toml examples/vm/add.asm build/assembled-add.cgvm
+python3 - <<'PY'
+from pathlib import Path
+import struct
+source = """; jump over a dead constant
+.entry start
+start:
+    CONST_I32 42
+    JMP done
+    CONST_I32 0
+done:
+    HALT
+"""
+Path("build/branch.asm").write_text(source)
+Path("build/invalid.asm").write_text("NOT_AN_OPCODE\n")
+PY
+python3 tools/asm-vm.py specs/vm/stack8.toml build/branch.asm build/branch.cgvm
+if python3 tools/asm-vm.py specs/vm/stack8.toml build/invalid.asm build/invalid.cgvm >/dev/null 2>&1; then
+    echo "assembler accepted unknown instruction" >&2
+    exit 1
+fi
 python3 - <<'PY'
 from pathlib import Path
 import struct
@@ -43,6 +64,8 @@ Path("build/vm-bad-entry.cgvm").write_bytes(container(bytes([0]), entry=1))
 Path("build/vm-short-header.cgvm").write_bytes(b"CGVM")
 PY
 test "$(build/cg-vm build/vm-add.cgvm)" = 42
+test "$(build/cg-vm build/assembled-add.cgvm)" = 42
+test "$(build/cg-vm build/branch.cgvm)" = 42
 test "$(build/cg-vm build/vm-local.cgvm)" = 42
 for p in build/vm-divzero.cgvm build/vm-invalid-op.cgvm build/vm-truncated-op.cgvm \
          build/vm-bad-magic.cgvm build/vm-bad-version.cgvm build/vm-bad-flags.cgvm \
