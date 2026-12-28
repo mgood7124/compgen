@@ -79,6 +79,12 @@ Path("build/branch.asm").write_text(source)
 Path("build/invalid.asm").write_text("NOT_AN_OPCODE\n")
 PY
 python3 tools/asm-vm.py specs/vm/stack8.toml build/branch.asm build/branch.cgvm
+cat > build/infinite.asm <<'EOF'
+.entry loop
+loop:
+    JMP loop
+EOF
+python3 tools/asm-vm.py specs/vm/stack8.toml build/infinite.asm build/infinite.cgvm
 if python3 tools/asm-vm.py specs/vm/stack8.toml build/invalid.asm build/invalid.cgvm >/dev/null 2>&1; then
     echo "assembler accepted unknown instruction" >&2
     exit 1
@@ -107,6 +113,10 @@ test "$(build/cg-vm build/vm-add.cgvm)" = 42
 test "$(build/cg-vm build/assembled-add.cgvm)" = 42
 test "$(build/cg-vm build/branch.cgvm)" = 42
 test "$(build/cg-vm build/vm-local.cgvm)" = 42
+if build/cg-vm build/infinite.cgvm >/dev/null 2>&1; then
+    echo "VM accepted an infinite loop beyond its fuel limit" >&2
+    exit 1
+fi
 for p in build/vm-divzero.cgvm build/vm-invalid-op.cgvm build/vm-truncated-op.cgvm \
          build/vm-bad-magic.cgvm build/vm-bad-version.cgvm build/vm-bad-flags.cgvm \
          build/vm-bad-size.cgvm build/vm-bad-entry.cgvm build/vm-short-header.cgvm; do
