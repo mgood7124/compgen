@@ -36,43 +36,97 @@ static int push(struct vm *v, int32_t x) {
     return 1;
 }
 
-/* Generic RPN expression evaluator used by specification-authored operator
- * programs. It knows values and arithmetic primitives, not VM instruction IDs. */
-static int eval_expression(const char *expression, int32_t lhs, int32_t rhs,
-                           int32_t *result) {
-    int32_t values[16];
+/* Generic semantic-program interpreter. The program vocabulary is deliberately
+ * independent of VM opcodes and operation IDs; specifications compose these
+ * reusable state and arithmetic primitives into each semantic operation. */
+static int eval_semantic_program(struct vm *v, const char *program,
+                                 const uint8_t *operand, size_t at) {
+    int32_t values[16], lhs = 0, rhs = 0;
     size_t count = 0;
-    const char *p = expression;
+    int operands_loaded = 0;
+    const char *p = program;
     while (*p) {
-        while (*p == ' ') ++p;
+        while (*p == ' ' || *p == '\t' || *p == '\n') ++p;
         if (!*p) break;
         const char *begin = p;
-        while (*p && *p != ' ') ++p;
+        while (*p && *p != ' ' && *p != '\t' && *p != '\n') ++p;
         size_t n = (size_t)(p - begin);
-        if ((n == 3 && !memcmp(begin, "lhs", 3)) ||
-            (n == 3 && !memcmp(begin, "rhs", 3))) {
-            if (count == 16) return 0;
+        if (n == 3 && (!memcmp(begin, "lhs", 3) ||
+                       !memcmp(begin, "rhs", 3))) {
+            if (!operands_loaded) {
+                if (!pop(v, &rhs) || !pop(v, &lhs))
+                    return error(at, "stack underflow");
+                operands_loaded = 1;
+            }
+            if (count == 16) return error(at, "semantic expression stack overflow");
             values[count++] = begin[0] == 'l' ? lhs : rhs;
-            continue;
-        }
-        if (count < 2) return 0;
-        int32_t right = values[--count], left = values[--count];
-        if (n == 3 && !memcmp(begin, "add", 3))
+        } else if (n == 3 && !memcmp(begin, "add", 3)) {
+            if (count < 2) return error(at, "semantic expression stack underflow");
+            int32_t right = values[--count], left = values[--count];
             values[count++] = (int32_t)((uint32_t)left + (uint32_t)right);
-        else if (n == 3 && !memcmp(begin, "sub", 3))
+        } else if (n == 3 && !memcmp(begin, "sub", 3)) {
+            if (count < 2) return error(at, "semantic expression stack underflow");
+            int32_t right = values[--count], left = values[--count];
             values[count++] = (int32_t)((uint32_t)left - (uint32_t)right);
-        else if (n == 3 && !memcmp(begin, "mul", 3))
+        } else if (n == 3 && !memcmp(begin, "mul", 3)) {
+            if (count < 2) return error(at, "semantic expression stack underflow");
+            int32_t right = values[--count], left = values[--count];
             values[count++] = (int32_t)((uint32_t)left * (uint32_t)right);
-        else if (n == 5 && !memcmp(begin, "div_s", 5)) {
-            if (!right || (left == INT32_MIN && right == -1)) return 0;
+        } else if (n == 5 && !memcmp(begin, "div_s", 5)) {
+            if (count < 2) return error(at, "semantic expression stack underflow");
+            int32_t right = values[--count], left = values[--count];
+            if (!right || (left == INT32_MIN && right == -1))
+                return error(at, "invalid signed division");
             values[count++] = left / right;
-        } else if (n == 2 && !memcmp(begin, "eq", 2))
-            values[count++] = (left == right);
-        else return 0;
+        } else if (n == 2 && !memcmp(begin, "eq", 2)) {
+            if (count < 2) return error(at, "semantic expression stack underflow");
+            int32_t right = values[--count], left = values[--count];
+            values[count++] = left == right;
+        } else if (n == 4 && !memcmp(begin, "halt", 4)) {
+            return 2;
+        } else if (n == 16 && !memcmp(begin, "push_i32_operand", 16)) {
+            if (!push(v, (int32_t)read_u32le(operand)))
+                return error(at, "stack overflow");
+        } else if (n == 9 && !memcmp(begin, "duplicate", 9)) {
+            if (!v->sp) return error(at, "stack underflow");
+            if (!push(v, v->stack[v->sp - 1]))
+                return error(at, "stack overflow");
+        } else if (n == 7 && !memcmp(begin, "discard", 7)) {
+            int32_t ignored;
+            if (!pop(v, &ignored)) return error(at, "stack underflow");
+        } else if (n == 13 && !memcmp(begin, "load_local_u8", 13)) {
+            if (!push(v, v->locals[operand[0]]))
+                return error(at, "stack overflow");
+        } else if (n == 14 && !memcmp(begin, "store_local_u8", 14)) {
+            if (!pop(v, &v->locals[operand[0]]))
+                return error(at, "stack underflow");
+        } else if (n == 10 && !memcmp(begin, "branch_i16", 10)) {
+            int16_t displacement =
+                (int16_t)((uint16_t)operand[0] | (uint16_t)operand[1] << 8);
+            int64_t destination = (int64_t)v->pc + displacement;
+            if (destination < 0 || (uint64_t)destination >= v->size)
+                return error(at, "branch out of range");
+            v->pc = (size_t)destination;
+        } else if (n == 15 && !memcmp(begin, "branch_zero_i16", 15)) {
+            int32_t condition;
+            if (!pop(v, &condition)) return error(at, "stack underflow");
+            if (condition == 0) {
+                int16_t displacement =
+                    (int16_t)((uint16_t)operand[0] | (uint16_t)operand[1] << 8);
+                int64_t destination = (int64_t)v->pc + displacement;
+                if (destination < 0 || (uint64_t)destination >= v->size)
+                    return error(at, "branch out of range");
+                v->pc = (size_t)destination;
+            }
+        } else {
+            return error(at, "unknown semantic primitive");
+        }
     }
-    if (count != 1) return 0;
-    *result = values[0];
-    return 1;
+    if (count) {
+        if (count != 1) return error(at, "semantic program left an invalid expression stack");
+        if (!push(v, values[0])) return error(at, "stack overflow");
+    }
+    return 0;
 }
 
 static const char *operator_expression(uint8_t operation, uint8_t argument) {
@@ -176,94 +230,6 @@ static int verify_code(const uint8_t *code, size_t size, size_t entry) {
     return 1;
 }
 
-typedef int (*semantic_handler)(struct vm *, const struct cgvm_semantic *,
-                                const uint8_t *, size_t);
-
-static int semantic_halt(struct vm *v, const struct cgvm_semantic *s,
-                         const uint8_t *operand, size_t at) {
-    (void)v; (void)s; (void)operand; (void)at;
-    return 2;
-}
-
-static int semantic_push_operand(struct vm *v, const struct cgvm_semantic *s,
-                                  const uint8_t *operand, size_t at) {
-    (void)s;
-    if (!push(v, (int32_t)read_u32le(operand)))
-        return error(at, "stack overflow");
-    return 0;
-}
-
-static int semantic_binary(struct vm *v, const struct cgvm_semantic *s,
-                           const uint8_t *operand, size_t at) {
-    (void)operand;
-    int32_t lhs, rhs, result;
-    if (!pop(v, &rhs) || !pop(v, &lhs))
-        return error(at, "stack underflow");
-    const char *expression = operator_expression(s->operation, s->argument);
-    if (!expression || !eval_expression(expression, lhs, rhs, &result))
-        return error(at, "invalid or failed semantic expression");
-    if (!push(v, result)) return error(at, "stack overflow");
-    return 0;
-}
-
-static int semantic_stack(struct vm *v, const struct cgvm_semantic *s,
-                          const uint8_t *operand, size_t at) {
-    (void)operand;
-    if (s->argument == CGVM_STACK_DUPLICATE) {
-        if (!v->sp) return error(at, "stack underflow");
-        if (!push(v, v->stack[v->sp - 1]))
-            return error(at, "stack overflow");
-    } else if (s->argument == CGVM_STACK_DISCARD) {
-        int32_t ignored;
-        if (!pop(v, &ignored)) return error(at, "stack underflow");
-    } else return error(at, "unknown stack operation");
-    return 0;
-}
-
-static int semantic_local(struct vm *v, const struct cgvm_semantic *s,
-                          const uint8_t *operand, size_t at) {
-    if (s->argument == CGVM_LOCAL_LOAD) {
-        if (!push(v, v->locals[operand[0]]))
-            return error(at, "stack overflow");
-    } else if (s->argument == CGVM_LOCAL_STORE) {
-        if (!pop(v, &v->locals[operand[0]]))
-            return error(at, "stack underflow");
-    } else return error(at, "unknown local operation");
-    return 0;
-}
-
-static int semantic_branch(struct vm *v, const struct cgvm_semantic *s,
-                           const uint8_t *operand, size_t at) {
-    int take;
-    if (s->argument == CGVM_BRANCH_ALWAYS) {
-        take = 1;
-    } else if (s->argument == CGVM_BRANCH_ZERO) {
-        int32_t condition;
-        if (!pop(v, &condition)) return error(at, "stack underflow");
-        take = condition == 0;
-    } else return error(at, "unknown branch operation");
-    if (take) {
-        int16_t displacement =
-            (int16_t)((uint16_t)operand[0] | (uint16_t)operand[1] << 8);
-        int64_t destination = (int64_t)v->pc + displacement;
-        if (destination < 0 || (uint64_t)destination >= v->size)
-            return error(at, "branch out of range");
-        v->pc = (size_t)destination;
-    }
-    return 0;
-}
-
-/* This table is the generic runtime's primitive vocabulary. The generated
- * semantic operation IDs select handlers; VM opcode IDs never appear here. */
-static const semantic_handler semantic_handlers[256] = {
-    [CGVM_PRIM_HALT] = semantic_halt,
-    [CGVM_PRIM_PUSH_OPERAND] = semantic_push_operand,
-    [CGVM_PRIM_BINARY] = semantic_binary,
-    [CGVM_PRIM_STACK] = semantic_stack,
-    [CGVM_PRIM_LOCAL] = semantic_local,
-    [CGVM_PRIM_BRANCH] = semantic_branch
-};
-
 static int run(struct vm *v) {
     size_t executed = 0;
     for (;;) {
@@ -280,9 +246,10 @@ static int run(struct vm *v) {
         for (size_t i = 0; i < in->semantic_count; i++) {
             const struct cgvm_semantic *semantic =
                 &cgvm_semantics[in->semantic_offset + i];
-            semantic_handler handler = semantic_handlers[semantic->operation];
-            if (!handler) return error(at, "unknown generic semantic operation");
-            int status = handler(v, semantic, operand, at);
+            const char *program =
+                operator_expression(semantic->operation, semantic->argument);
+            if (!program) return error(at, "missing generated semantic program");
+            int status = eval_semantic_program(v, program, operand, at);
             if (status == 2) return 0;
             if (status != 0) return 1;
         }
