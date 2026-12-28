@@ -4,7 +4,15 @@ from pathlib import Path
 import tomllib
 
 root = Path(__file__).resolve().parents[1]
-target_path = root / "specs/termux-aarch64/target.toml"\nelf_path = target_path.parent / "elf64.toml"\nwith elf_path.open("rb") as stream:\n    elf = tomllib.load(stream)\nassert elf["elf"]["class"] == 2\nassert elf["elf"]["data"] == 1\nassert elf["elf"]["machine"] == 183\nassert elf["relocations"]["R_AARCH64_CALL26"]["expression"] == "S+A-P"\nassert elf["relocations"]["R_AARCH64_CALL26"]["signed_bits"] == 26
+target_path = root / "specs/termux-aarch64/target.toml"
+elf_path = target_path.parent / "elf64.toml"
+with elf_path.open("rb") as stream:
+    elf = tomllib.load(stream)
+assert elf["elf"]["class"] == 2
+assert elf["elf"]["data"] == 1
+assert elf["elf"]["machine"] == 183
+assert elf["relocations"]["R_AARCH64_CALL26"]["expression"] == "S+A-P"
+assert elf["relocations"]["R_AARCH64_CALL26"]["signed_bits"] == 26
 with target_path.open("rb") as stream:
     target = tomllib.load(stream)
 
