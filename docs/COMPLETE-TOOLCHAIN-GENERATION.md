@@ -593,3 +593,37 @@ Conformance tests must eventually demonstrate:
 
 This access model applies to all generated hardware-dependent components, not only virtual memory and exception handling. Device access, performance counters, timers, executable-memory transitions, cache maintenance, debug registers and other privileged facilities must likewise distinguish physical presence from effective accessibility.
 
+### 24.5 Runtime capability detection and automatic implementation selection
+
+If the specification does not explicitly select an implementation path or prescribe a fixed hardware/software/mediated provider, the generated program must detect the capabilities available in its actual runtime environment and select an appropriate implementation automatically. This is the default for unspecified implementation choices; it must not require the user to enumerate every supported execution environment or manually request ordinary software fallbacks.
+
+The generator must therefore generate the capability-detection logic, provider implementations and selection/dispatch logic needed for the requested feature. Detection and selection are part of the generated component, not assumptions made once by the generator on the build host. Build-host capabilities must never be mistaken for capabilities of the eventual execution host.
+
+Runtime resolution must, as applicable:
+- Detect architectural and hardware support using documented, safe mechanisms.
+- Determine whether the current process and privilege context can actually use the facility.
+- Discover and validate available OS-, kernel-, hypervisor-, firmware- or platform-mediated interfaces.
+- Account for process/container policy, virtualization, executable-memory policy, permissions and other runtime restrictions.
+- Select the best valid accessible provider while preserving the specified semantics and constraints.
+- Select a generated software provider automatically when hardware and mediated providers are unavailable or inaccessible and software can satisfy the contract.
+- Fall back safely if an optional provider fails to initialize or becomes unavailable, where the contract permits fallback.
+- Report a clear runtime capability error when no provider can satisfy a required operation.
+
+Capability probing must be safe and context-appropriate. Generated user-space code must not probe privileged facilities by blindly executing privileged instructions, accessing protected registers or relying on faults as a normal detection mechanism. It should use documented feature enumeration, OS interfaces and safe capability queries. Detection results must be scoped to the relevant process, execution context and environment; they must not be treated as universally valid across machines or privilege boundaries.
+
+Where capabilities can change during execution, the generated implementation must define revalidation, failure handling and any transition to another provider. It must not switch providers in a way that violates observable semantics, data ownership, synchronization or state continuity. If safe transition is impossible, it must fail according to the declared contract rather than silently corrupting state or weakening guarantees.
+
+Implementation selection follows these rules:
+1. Explicit implementation and capability constraints in the specification are authoritative.
+2. Otherwise, choose an accessible hardware implementation when it is suitable and satisfies the contract.
+3. Prefer an appropriate accessible mediated implementation when required by the platform or when it is the valid provider for the requested operation.
+4. Otherwise, select a generated software implementation if it satisfies the contract.
+5. Fail explicitly only when no available provider can meet the required semantics and constraints.
+
+The generated capability resolver may select different providers on different machines, operating systems, process privilege levels or runtime environments from the same generated artifact, provided that all selected paths conform to the same declared contract. Where provider semantics or guarantees differ, those differences must be exposed through capability metadata and must not be silently presented as equivalent.
+
+This runtime-selection rule applies to every optional hardware-dependent subsystem, including virtual memory, exception/fault handling, debugging, profiling, timers, performance counters, tracing, executable-memory management, cache maintenance, device access and future generated components. In particular, when debugging or profiling implementation details are unspecified, the generated tools must detect available debug/trace/counter facilities and OS interfaces at runtime, then select suitable hardware-assisted, mediated or software instrumentation/sampling paths automatically.
+
+Conformance tests must cover the same generated artifact selecting different valid providers under simulated or real environments with different capability and privilege profiles, safe handling of failed probes and initialization, fallback after permitted runtime capability loss, and explicit failure when user constraints cannot be met.
+
+
