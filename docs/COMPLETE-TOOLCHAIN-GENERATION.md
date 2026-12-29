@@ -521,3 +521,64 @@ Conformance tests must eventually demonstrate:
 
 These are generation acceptance requirements, not claims that the corresponding implementations already exist.
 
+## 24. Hardware capability accessibility and operating-system boundaries
+
+Physical hardware support does not imply that a generated component can access or control that hardware. Capability resolution must account for the execution privilege level, operating system, kernel policy, hypervisor, firmware and platform interfaces through which a facility is exposed.
+
+For every hardware facility used by a generated component, specifications and target/environment capability descriptions must distinguish at least:
+- **Physically present:** the processor or platform implements the facility.
+- **Architecturally supported:** the current execution architecture defines the facility and its operations.
+- **Directly accessible:** the generated component's execution context has permission to perform the required operations.
+- **Privileged:** access requires a privilege level, kernel mode, monitor mode or other execution context the component does not possess.
+- **OS-mediated:** the facility is available only through a system call, device interface, kernel driver, ioctl or another operating-system-defined service.
+- **Hypervisor-/platform-mediated:** access is provided through a hypervisor, firmware, monitor, paravirtual interface or platform service.
+- **Restricted or unavailable:** policy, configuration, virtualization or the environment prevents the required operation.
+
+These states are not interchangeable. A CPU feature flag or hardware enumeration result is insufficient evidence that user-space code may execute privileged instructions, read/write control registers, access physical addresses, modify page tables, invalidate privileged translation structures or install processor exception handlers.
+
+### 24.1 Access contracts and execution contexts
+
+A hardware capability specification must declare the operations required, the execution context in which each operation is legal, and the interface through which the generated component obtains access. It must describe privilege requirements, calling conventions, inputs/outputs, state ownership, synchronization, error results and lifecycle constraints where applicable.
+
+The target/environment model must describe relevant contexts such as user mode, kernel mode, hypervisor/monitor mode, firmware and bare-metal execution. It must also describe the OS and platform interfaces available to the generated program. The generator must not infer permission from hardware presence or assume that a hosted process can perform kernel-only operations.
+
+When a facility is kernel-only, generated user-space components must use a declared kernel/platform interface, cooperate with a separately generated or supplied privileged component, select an explicitly specified software implementation, or report the requested capability as inaccessible. The generator must not emit privileged operations into an unprivileged artifact and claim the capability is supported.
+
+### 24.2 Virtual memory and PTE access
+
+MMUs, page tables, PTEs, TLBs and physical-memory controls commonly have privileged ownership. The specification must distinguish:
+- Hardware page walking performed by the MMU.
+- Software construction or modification of page tables by a privileged kernel/monitor.
+- User-space requests to map or change memory through OS services.
+- Kernel/driver interfaces that expose a limited subset of mapping or translation operations.
+- Software-managed address translation wholly within an address space controlled by the generated runtime.
+- Bare-metal or kernel execution where the generated component is explicitly granted direct control.
+
+A user-space runtime must not assume it can read physical PTEs, write page-table memory, obtain physical addresses, configure MMU registers or invalidate global/privileged TLB entries. If these operations are required, the target/environment specification must provide an accessible privileged service or the generator must report the dependency as unavailable. OS mapping APIs do not imply arbitrary PTE visibility or control.
+
+The generated virtual-memory implementation must identify which layer owns page tables, physical-page allocation, mapping policy, permission enforcement, fault dispatch and TLB maintenance. It must model the actual interface contract and limitations rather than treating a kernel-mediated mapping request as direct MMU access.
+
+### 24.3 Exception, trap and fault access
+
+Processor exception vectors, trap configuration, interrupt masks, privileged status registers and low-level context capture may likewise be kernel-, hypervisor- or firmware-only. A user-space exception runtime may implement language-level exceptions entirely in software while relying on the operating system to deliver signals or fault notifications. It must not assume it can install hardware exception handlers, inspect unrestricted processor context or return directly from a processor trap.
+
+Specifications must describe the available delivery and handling path, including OS signal/exception APIs, runtime callbacks, kernel/driver interfaces, hypervisor exits or direct privileged trap entry where permitted. The distinctions between a processor event, its OS-mediated notification and a language-level exception must remain explicit. Interoperability adapters must respect the ownership and recovery rules of each layer.
+
+### 24.4 Capability resolution, fallbacks and acceptance tests
+
+Capability detection and resolution must evaluate both hardware presence and effective accessibility in the actual execution environment. It must consider privilege, OS policy, available interfaces, virtualization and runtime restrictions. Where access is dynamic or can be revoked, the generated implementation must define how it detects and handles loss of access.
+
+Fallbacks are explicit specification choices, not silent generator behaviour. If direct access is unavailable, the resolver may select a declared OS-mediated, hypervisor-mediated or software implementation only if it preserves the requested semantics and satisfies declared constraints. Otherwise it must report the precise inaccessible operation and unsatisfied dependency.
+
+Conformance tests must eventually demonstrate:
+- A hardware facility that is present but inaccessible to user space is not reported as directly usable.
+- A kernel-mediated implementation uses only its declared OS interface and does not access privileged registers or PTEs directly.
+- A user-space virtual-memory runtime does not assume arbitrary physical-page or PTE access merely because the processor has an MMU.
+- A bare-metal or kernel-mode target can use direct hardware operations when its execution-context specification grants access.
+- Processor traps delivered through an OS interface are distinct from direct privileged trap handling and language exceptions.
+- Explicit software or mediated fallbacks are selected when direct access is unavailable, and no fallback is invented when none is specified.
+- Capability restrictions and unavailable interfaces produce actionable resolution errors before generation or execution.
+- Runtime permission failures and revoked/unavailable services follow specified failure behaviour.
+
+This access model applies to all generated hardware-dependent components, not only virtual memory and exception handling. Device access, performance counters, timers, executable-memory transitions, cache maintenance, debug registers and other privileged facilities must likewise distinguish physical presence from effective accessibility.
+
