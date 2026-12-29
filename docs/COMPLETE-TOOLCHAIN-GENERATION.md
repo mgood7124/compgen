@@ -214,3 +214,238 @@ The project is not a complete compiler/toolchain generator merely because it can
 The project-level goal is reached when the generator's specification and generation mechanisms can describe and generate the full range of components a compiler toolchain generally needs, and the generated components can be composed into working toolchains across the supported language, architecture, object-format, execution-environment, and packaging choices.
 
 The VM and Z80 are proving grounds for that architecture—not the limits of the project's ambition.
+
+## 12. Component optionality and default validation mode
+
+The generator is a capability-driven system, not a fixed compiler architecture. Every generated component and enhancement is optional. This includes (without limitation) lexers, parsers, ASTs, name resolution, semantic analysis, type checking, diagnostics beyond the minimum parser usability contract, IRs, optimizers, assemblers, linkers, object formats, VMs, runtimes, JIT/AOT, caches, debuggers, profilers, security models, metaprogramming facilities, language servers, debug adapters, formatters, documentation generators, and IDE integrations.
+
+The only mandatory user-authored definition is a **language definition**. If no explicit execution definition is supplied, the generator defaults to **language validation mode**. It generates only the capabilities necessary to validate input against the supplied language definition and selected validation configuration. It must not invent unspecified language semantics or implicitly generate an executable compiler/runtime.
+
+An explicit execution definition is required when the user requests an executable compilation or execution environment. A validation execution model may be represented internally, but the user must not be required to author one merely to validate a language.
+
+Validation itself is derived from what the language definition actually specifies. Syntax validation does not imply semantic/type validation unless those rules exist and are selected. The generator must not manufacture type systems, runtime behaviour, security rules, or other language semantics.
+
+Component resolution includes only:
+- Components explicitly requested.
+- Dependencies genuinely required by those components.
+- Optional enhancements explicitly selected by the user.
+
+It must report missing dependencies, incompatibilities and unavailable capabilities. It must not add unrelated compiler subsystems by default. A component may expose structured failure status without requiring a dedicated diagnostic engine.
+
+Basic specification validation, deterministic generation, malformed-input rejection and correctness checks remain generator responsibilities. These are not optional security models.
+
+## 13. Native, bytecode and hybrid compilation are peers
+
+Native and bytecode compilation are independent first-class models. Neither is subordinate to, nor inherently dependent on, the other. Hybrid configurations are equally first-class.
+
+Supported configurations include:
+- Native-only compilation and execution.
+- Bytecode-only compilation and execution.
+- Native and bytecode outputs from a shared or coordinated compilation.
+- Native with optional bytecode output.
+- Bytecode with optional native acceleration.
+- Hybrid modules and cross-calls between native and bytecode components.
+
+The generator must support multiple independently specified frontends, middle ends and backends. Multiple frontends may target the same IR; one frontend may produce multiple representations; multiple middle ends may consume/produce compatible representations; multiple backends may consume the same or specialized representations. Compatibility and pipeline composition must be resolved from declared representation contracts, not handwritten pairwise special cases.
+
+LLVM/Clang is a useful architectural analogy for multiple frontends targeting a shared IR and multiple backends consuming it. It is not a required dependency, a fixed architecture, or a reason to make one IR mandatory.
+
+### 13.1 Multiple IRs and IR-less compilation
+
+The architecture must support:
+1. No general-purpose IR: direct frontend-to-backend compilation.
+2. Transient representations: temporary expression/instruction structures discarded during compilation.
+3. Persistent IRs: explicit representations available for analysis, optimization, serialization or reuse.
+4. Multiple IRs connected by generated conversion/lowering pipelines.
+
+IR-less compilation is a first-class mode, not a disguised IR pipeline. It must genuinely avoid constructing a general-purpose IR. ASTs and temporary expression/value-stack structures do not automatically count as compiler IR.
+
+Optimization level zero does not mean IR-less compilation. For example, `-O0` may still use IR for lowering or debugging, whereas an explicit `-skip-ir` request asks for direct compilation. Illustrative controls include `-O0`, `-O1`, `-O2`, `-O3`, `-Os`, `-Oz`, `-skip-ir`, `-ir=model`, `-emit-ir`, and `-dump-pipeline`. Exact CLI syntax is defined by generated tool specifications.
+
+Middle-end passes declare accepted input/output representations, required invariants, legal transformations, dependencies and metadata effects. A pipeline resolver checks compatibility and produces the requested pipeline. A pass may operate on a shared IR or a specialized IR.
+
+### 13.2 Execution tiers and capability detection
+
+Bytecode runtimes may independently provide:
+- Portable interpretation.
+- JIT compilation.
+- AOT compilation.
+- Cached AOT reuse.
+- Native loading/execution.
+- Interpreter fallback when native generation, loading or execution is unavailable.
+
+Do not collapse these into one `supports_jit` flag. Runtime capabilities are independently represented, including native execution, AOT compilation, AOT loading, JIT compilation, executable-memory availability, write/execute transitions, persistent cache and native interoperability. Probe actual runtime/platform capabilities rather than inferring them solely from an OS name.
+
+Compiler invocation options and executable-runtime options are distinct. Runtime selection can only choose strategies whose implementations and required artifacts are available. A runtime cannot switch to an alternative frontend or compilation pipeline if the necessary source, IR or prebuilt artifacts have already been discarded.
+
+### 13.3 Canonical execution IR, cache and deoptimization
+
+Where a bytecode/JIT/AOT path needs a common native-lowering representation, it may use a canonical typed execution IR between verified bytecode semantics and native execution backends. This IR is not mandatory for native-first, bytecode-only or IR-less models.
+
+It should be capable of representing control flow, types, memory effects, calls, exceptions/traps, source/debug locations, safepoints, live values and deoptimization/state-reconstruction metadata.
+
+AOT caches must define compatibility keys covering program/bytecode identity, format version, generator/compiler version, IR and optimization-pipeline versions, target architecture and ABI, CPU feature requirements, runtime compatibility and relevant native dependencies. The cache format must describe native sections, relocations, dependencies, integrity, optional signing/trust policy, atomic publication, concurrent access and invalidation. A cache file must be validated before it is loaded; mere existence is not evidence of validity or trustworthiness.
+
+The architecture must allow bytecode-to-native and native-to-bytecode mappings, register/stack reconstruction, live-value descriptions, exception/trap locations and safepoints. Optimized deoptimization may be implemented later, but the representation must not make it impossible.
+
+## 14. Unified grammar definition and synthesized parsing architecture
+
+The language definition should ideally contain one unified grammar definition from which lexical and syntactic processing are derived. The author describes the language; they should not ordinarily have to select lexer/parser algorithms manually.
+
+The grammar definition language must be more expressive than a fixed adoption of PEG, EBNF, LL, LR, ANTLR or another existing formalism. Those formalisms and algorithms may be useful implementation techniques, but none may be imposed as the universal canonical model if doing so loses grammar semantics, ambiguity or dependencies.
+
+The generator analyses grammar structure and synthesizes an appropriate mixture of lexical and parsing mechanisms. It may partition grammar regions and combine strategies, for example LR-style declarations, Pratt expression parsing, GLR ambiguity handling, token-tree macro parsing and contextual semantic predicates. These are examples, not a closed list or mandatory per-language assignments.
+
+The generated implementation may be:
+- An integrated character-level scanner/parser.
+- A separately generated lexer and token parser.
+- A hybrid with contextual or region-specific scanning/parsing.
+- Another generated architecture justified by the grammar and requested capabilities.
+
+Lexical rules should normally be inferred from the unified grammar. Explicit lexical declarations remain available where inference is insufficient. If the definition does not provide enough information to derive unambiguous lexical behaviour, generation must report the missing information or require a grammar-level declaration; it must not silently guess.
+
+The canonical grammar representation must preserve semantics, ambiguity, lexical modes, precedence, associativity, contextual dependencies and composition information. It must not force every grammar through PEG or another restricted formalism.
+
+### 14.1 Grammar composition and advanced language features
+
+The grammar model must be capable of expressing and composing:
+- Nested, recursive and mutually recursive grammars.
+- Forked/branching parse paths and ambiguity with multiple retained valid parses.
+- Grammar composition, embedding and host/guest languages (for example SQL inside a host language).
+- Extensible and parameterized grammars.
+- Versioned grammars, imports, reusable fragments, extensions and inheritance.
+- Dynamic grammar construction where permitted at compile time.
+- Incremental grammars and parsing.
+- Grammar regions with different parsing strategies.
+- Fork, merge, prune, deferred interpretation, semantic disambiguation and ambiguity reporting.
+- Resource limits as optional policies.
+
+Language features include operator precedence/associativity, ambiguous productions, contextual syntax, semantic predicates/constraints, preprocessors, macros, nested lexical constructs, interpolation, embedded languages, indentation sensitivity, whitespace rules, error recovery, source provenance, versioning, imports, symbol-dependent parsing and type-dependent parsing.
+
+The model must be expressive enough to address real-world challenges such as C typedef-name ambiguity and preprocessing, C++ declaration/expression and template ambiguity, Java contextual syntax and generics, C# interpolation and patterns, Zig compile-time constructs, Rust macros/lifetimes/patterns, Python indentation and JavaScript automatic semicolon insertion.
+
+Possible synthesized algorithms include PEG/Packrat, LL(k), recursive descent, LR(1), LALR(1), GLR, Earley, Pratt/precedence climbing, contextual parsing with semantic predicates, token-tree parsing, and incremental/error-tolerant parsing. This list is illustrative and non-exclusive.
+
+## 15. Parser diagnostics, source locations and error recovery
+
+A generated parser must be useful to debug from its first usable output. Therefore every generated parser must provide a minimum location-bearing failure report with:
+- A file name or source identifier.
+- One-based line number.
+- One-based column number.
+- The offending token/character location (or the best available location for the failure).
+- Enough failure context to identify the parsing problem.
+
+This is a minimum parser usability contract, not a requirement to include a full dedicated diagnostic subsystem in every generated compiler. The generator's own specification validation must likewise fail explicitly and provide actionable diagnostics.
+
+### 15.1 Structured diagnostics and renderers
+
+Keep diagnostic data, source mapping and presentation separate:
+1. **Diagnostic data:** structured message, severity, primary/secondary locations, ranges, notes, codes and optional fix-it information.
+2. **Source mapping:** source identity, offsets, line/column mapping, excerpts and provenance across generated/embedded/nested grammar regions.
+3. **Renderer:** converts structured diagnostics into a configured output format.
+
+The default renderer is Clang-style. It should support, as applicable, a file/line/column header, severity, source excerpts, caret and range indicators, related notes and multiple diagnostics. Other styles (for example GCC, MSVC, JSON or user-defined styles) may be supplied as generator-readable diagnostic-format definitions. These are examples, not a mandatory fixed set of built-ins. Users may select a renderer, provide a custom renderer definition or generate multiple output formats.
+
+The minimum file/line/column information must remain available even when optional visual features are disabled. Lexer, parser and other generated components should use compatible structured location data. Source locations must survive grammar composition, embedded languages, parser transformations and incremental edits.
+
+### 15.2 Automatic color detection
+
+The default Clang-style renderer automatically detects whether color is appropriate. It considers whether output is a terminal, available color capability, redirected/log output and conventional controls such as `NO_COLOR`, `CLICOLOR` and `CLICOLOR_FORCE` where supported. Explicit user configuration takes precedence over automatic detection. Redirected output defaults to plain text without ANSI escape sequences. Color is presentation-only and must not alter diagnostic meaning or machine-readable output.
+
+### 15.3 Error recovery
+
+Error recovery is a supported capability of the parser-generation architecture. It is especially important when IDE/editor parsing is requested, because source is routinely incomplete or temporarily malformed during editing.
+
+The generator should be able to synthesize and compose suitable recovery mechanisms, including:
+- Panic-mode recovery using synchronization points.
+- Missing-token insertion.
+- Unexpected-token deletion.
+- Token substitution where justified.
+- Grammar-directed recovery rules.
+- Explicit error productions for common malformed constructs.
+- Ambiguity-aware recovery that preserves viable alternatives where practical.
+- Nested recovery for expressions, statements, declarations and embedded languages.
+- Recovery diagnostics describing the original error and any inserted, skipped or substituted tokens.
+
+Recovery mechanisms must be grammar-/specification-driven, not a collection of hardcoded parser-specific hacks. Recovery must avoid cascaded or duplicate diagnostics where practical, preserve source provenance, and make recovery actions observable to tools. Resource limits and recovery budgets may be configurable.
+
+A parser used for IDE tooling must be capable of producing useful partial syntax representations after errors. It should identify incomplete constructs and continue parsing later unaffected regions rather than abandoning the entire source file. Partial nodes and synthetic tokens must be distinguishable from source-authored nodes/tokens.
+
+### 15.4 Incremental and IDE-grade parsing
+
+Incremental parsing is optional for general compiler generation, but required when the user requests incremental/IDE-grade parsing or tooling that depends on it. The architecture should support reparsing affected regions, reusing unaffected syntax, tracking dependencies between grammar regions, incomplete tokens/constructs, stable source locations and stable node identities where practical.
+
+Error recovery and incremental parsing must cooperate: an edit that temporarily makes a construct invalid must not unnecessarily invalidate or reparse the entire file. Nested and embedded grammars must preserve their boundaries and source mappings during recovery.
+
+The following distinction applies:
+- Minimum file/line/column diagnostics: baseline parser usability contract.
+- Clang-style diagnostics and automatic color detection: default presentation.
+- Structured diagnostics: recommended shared representation.
+- Error-recovery mechanisms: supported by the parser-generation architecture.
+- IDE-grade partial parsing and recovery: required when IDE parsing is requested.
+- Incremental parsing: optional unless requested or required by selected tooling.
+- Advanced recovery strategies: individually selectable.
+
+## 16. Metaprogramming
+
+Metaprogramming has two distinct contexts and they must not be conflated.
+
+1. **Generator-side grammar/compiler metaprogramming:** grammar definitions may construct or transform grammar structures, lexical rules, productions and compiler components at generation/compile time.
+2. **Generated source-language metaprogramming:** the language being compiled may define its own compile-time facilities.
+
+Generated languages may independently select combinations of textual macros, syntax-tree/procedural macros, compile-time templates, compile-time functions/CTFE, reflection, hygienic macros, staged programming, type-level programming, source/AST/IR generation, annotations/source generators, generic instantiation, type computation, quotation/unquotation, compile-time loops/recursion/data structures and module loading.
+
+Do not assume all languages use one macro model. Metaprogramming is optional and must be driven by the language definition. Compile-time execution is independent of the target execution backend and may use a dedicated interpreter/runtime. Sandboxing, resource limits, determinism and dependency tracking are configurable policies, not silently imposed security models. Grammar metaprogramming and source-language metaprogramming may share generic infrastructure but remain distinct contexts with distinct permissions and semantics.
+
+## 17. Optional security models
+
+Security is entirely optional. The generator must not impose a security model merely because it generates a compiler or runtime.
+
+Selectable security capabilities may include memory safety, type safety, ownership/borrowing, capability security, sandboxing, process isolation, information-flow security, taint tracking, access control, effect systems, cryptographic policy integration, resource quotas, compile-time restrictions, runtime enforcement, signing, integrity verification and auditing.
+
+Security policies should be declarative, composable, versioned and generated when selected. If a security capability is requested, its behaviour must be consistent across relevant interpreter, JIT, AOT, cached-AOT, native and hybrid execution paths. If it is not requested, no security subsystem or policy should be added by default. This optionality does not waive basic generator correctness, input validation or malformed-spec rejection.
+
+## 18. Unified debugger, profiler and execution provenance
+
+Debugger and profiler generation are optional, but their architecture must account for every supported representation and execution mode when requested. They must not assume that all compilers use an IR or that all execution is native.
+
+A unified debugger may cover direct native compilation, IR-derived native code, interpreted bytecode, JIT, AOT, cached AOT and hybrid execution. It should use generated mappings between source/frontend entities, optional IR entities, bytecode entities, native entities and runtime execution identities. Mappings may be many-to-many and must account for optimized-out variables, inlining, tail calls, generated code, reconstructed variable locations, exceptions/traps and threads. Breakpoints, conditional breakpoints, stepping, variable inspection, call stacks, watchpoints where supported, and execution history when tracing is enabled are optional debugger features.
+
+Runtime transitions (such as interpreter to JIT, deoptimization and return to bytecode) should preserve logical debugging identity and state when the selected runtime/debugger supports them. Debug adapters may be generated for native, VM, JIT, AOT, IR and hybrid execution.
+
+A unified profiler may attribute costs to source locations, functions/call sites, instructions, IR transformations, native hardware counters, interpreter dispatch, JIT compilation/optimization, AOT compilation, cache hits/misses, allocations/GC where applicable, threading/synchronization and runtime transitions/deoptimization. Samples/events should retain logical function identity while recording the actual representation, executable version and execution engine.
+
+A common provenance model should link source identity to frontend symbols/compiler entities and, when present, IR, bytecode, native entities and runtime execution identity. It must survive optimization, linking, caching, loading, JIT generation and deoptimization. IR-less paths must work with absent IR identity rather than manufacturing one.
+
+## 19. Optional developer tooling and editor integrations
+
+Developer tooling is part of the generator's possible output ecosystem, not a mandatory part of every generated compiler. Optional tools include LSP servers, DAP/debug adapters, indexers, linters, formatters, documentation generators, REPLs, debuggers, profilers, disassemblers, test runners, build/test integrations and language-specific editor extensions.
+
+When requested, an LSP may provide completion, diagnostics, hover, go-to-definition, references, rename, signature help, semantic tokens, document/workspace symbols, code actions, formatting, folding, inlay hints, call hierarchy and type hierarchy. It should reuse generated frontend, parser, source mapping and semantic infrastructure rather than duplicate language implementation logic.
+
+Editor integrations may target Neovim, VS Code, Emacs, IntelliJ, Eclipse, Sublime, Zed and generic LSP/DAP clients. Examples include:
+- Neovim: LSP setup, Tree-sitter grammar/queries where selected, completion, DAP configuration, formatter/linter integration, build commands and snippets.
+- VS Code: extension, language contributions, LSP client, debug adapter, tasks, test explorer, code actions, profiling and disassembly integration.
+- Other editors: generated adapters and configuration using their supported extension interfaces.
+
+The compiler/build driver, assembler/linker where applicable, runtime/loader, CLI diagnostics, source maps and test/execution utilities are generated only when needed by the requested purpose and execution definition. No editor, LSP, DAP, debugger or profiler frontend is mandatory for compiling, linking or executing a program.
+
+## 20. Optionality and dependency-resolution acceptance tests
+
+The generator must demonstrate that optionality is real, not merely described:
+- A language-only definition with no execution definition selects validation mode.
+- A validation-only request does not generate an executable runtime or unrelated compiler stages.
+- A requested component set generates only explicit selections and genuine dependencies.
+- Security, semantic analysis, type checking, optimization, diagnostics beyond the baseline, metaprogramming, debugger, profiler and IDE tooling are absent unless selected or required.
+- Native-only generation does not require bytecode infrastructure.
+- Bytecode-only generation does not require native code generation.
+- IR-less compilation does not construct a hidden persistent/general-purpose IR.
+- Multiple frontends, middle ends and backends compose through declared representation contracts.
+- Unified grammar synthesis can choose integrated, split or hybrid lexical/parsing implementations without changing generator source for each language.
+- Parser diagnostics always retain minimum file/line/column locations.
+- IDE parsing can recover and return partial syntax for malformed/incomplete source when requested.
+- Diagnostic renderers and color policy can be changed through generator-readable definitions/configuration.
+- Security policies, when selected, are reflected consistently in all applicable execution strategies.
+- Debug/profiling provenance works with both IR and IR-less paths.
+
+These tests complement the component-specific generation acceptance criteria in Section 7. They must be implemented as conformance tests as the relevant generator capabilities become available; documenting them does not imply they are already implemented.
