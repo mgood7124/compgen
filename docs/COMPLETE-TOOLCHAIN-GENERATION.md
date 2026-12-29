@@ -774,3 +774,19 @@ Conformance tests must cover:
 - Operation-time failures, capability revocation and permitted provider transitions.
 - Explicit failure when user constraints or required semantics cannot be met.
 
+## User-space kernels, guest memory, and direct native execution
+
+The detailed implementation plan, specification requirements, architecture, provider model, optimization rules, ABI requirements, limitations, phased implementation sequence and conformance criteria for user-space-kernel integration are maintained in **[USERSPACE-KERNEL-NATIVE-EXECUTION.md](USERSPACE-KERNEL-NATIVE-EXECUTION.md)**.
+
+This companion document is normative for implementation planning and expands the requirements in this overview. In summary:
+
+- OS-targeted native compilation must support direct OS syscall instruction/ABI generation as an ordinary native backend capability, independently of whether a VM or optional security model exists.
+- A user-space kernel is a native component in the host process, not an interpreter-dispatch layer. Guest syscalls must call its declared native entry points directly.
+- JIT and AOT code must inline or specialize generated guest virtual-address translation, PTE lookup, permission checks, guest-memory access and other user-space-kernel mechanisms wherever legal and profitable under the selected policy.
+- When inlining is disabled, unavailable or unsuitable, generated code must call the separately compiled native implementation through its declared ABI. It must not fall back to VM/interpreter dispatch merely because the implementation is a distinct component.
+- Guest syscalls handled by the user-space kernel and host OS syscalls are separate interfaces and privilege boundaries. A guest syscall may be handled entirely in process, or its implementation may deliberately invoke a host service or host kernel syscall.
+- No optional security model is implicitly added. Host OS enforcement remains in force, and guest isolation/protection guarantees must be described honestly according to the actual implementation.
+- Pure bytecode VM execution, JIT execution, AOT execution and native-only execution remain distinct execution modes. JIT-specific register promotion and JIT boundary avoidance do not apply to pure interpreter execution.
+- Generated implementations must preserve memory semantics, faults, state reconstruction, debugging/profiling provenance, concurrency and ABI contracts across inline and out-of-line paths.
+
+The companion plan does not claim these capabilities are already implemented. It defines the intended architecture, implementation stages and tests needed to turn the current specification/documentation into working generator functionality.
