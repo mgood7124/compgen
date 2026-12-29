@@ -63,31 +63,28 @@ for definition in machine.get("operation", []):
         raise SystemExit(f"invalid semantic programs for {opname}")
     if programs and set(programs) != set(operators):
         raise SystemExit(f"{opname}: every operator must have exactly one semantic program")
-    primitive_contracts = {
-        "lhs": (0, 1, "expression", False),
-        "rhs": (0, 1, "expression", False),
-        "add": (2, 1, "expression", False),
-        "sub": (2, 1, "expression", False),
-        "mul": (2, 1, "expression", False),
-        "div_s": (2, 1, "expression", False),
-        "eq": (2, 1, "expression", False),
-        "halt": (0, 0, "terminal", True),
-        "push_i32_operand": (0, 1, "stateful", False),
-        "duplicate": (1, 2, "stateful", False),
-        "discard": (1, 0, "stateful", False),
-        "load_local_u8": (0, 1, "stateful", False),
-        "store_local_u8": (1, 0, "stateful", False),
-        "branch_i16": (0, 0, "branch", True),
-        "branch_zero_i16": (1, 0, "conditional_branch", True),
-    }
+    primitive_contracts = machine.get("primitive", {})
+    if not isinstance(primitive_contracts, dict) or not primitive_contracts:
+        raise SystemExit("semantic machine must define primitive contracts")
+    for primitive_name, contract in primitive_contracts.items():
+        if (not isinstance(primitive_name, str) or not primitive_name.isidentifier()
+                or not isinstance(contract, dict)
+                or type(contract.get("pops")) is not int
+                or type(contract.get("pushes")) is not int
+                or min(contract.get("pops", -1), contract.get("pushes", -1)) < 0
+                or max(contract.get("pops", 256), contract.get("pushes", 256)) > 16
+                or contract.get("effect") not in
+                   ("expression", "stateful", "terminal", "branch", "conditional_branch")):
+            raise SystemExit(f"invalid semantic primitive contract: {primitive_name}")
     for operator_name, expression in programs.items():
         depth = 0
         saw_stateful = False
         terminated = False
         for index, token in enumerate(expression.split()):
-            if token not in primitive_contracts:
+            contract = primitive_contracts.get(token)
+            if contract is None:
                 raise SystemExit(f"{opname}.{operator_name}: unknown semantic token {token!r}")
-            pops, pushes, kind, terminal = primitive_contracts[token]
+            pops, pushes, kind = contract["pops"], contract["pushes"], contract["effect"]
             if terminated:
                 raise SystemExit(f"{opname}.{operator_name}: instruction follows terminal primitive")
             if depth < pops:
@@ -96,9 +93,9 @@ for definition in machine.get("operation", []):
             if depth > 16:
                 raise SystemExit(f"{opname}.{operator_name}: semantic stack limit exceeded")
             saw_stateful |= kind != "expression"
-            if terminal and index != len(expression.split()) - 1:
-                raise SystemExit(f"{opname}.{operator_name}: terminal primitive must be last")
-            terminated = terminal
+            if kind in ("terminal", "branch", "conditional_branch") and index != len(expression.split()) - 1:
+                raise SystemExit(f"{opname}.{operator_name}: control-flow primitive must be last")
+            terminated = kind in ("terminal", "branch", "conditional_branch")
         if (not saw_stateful and depth != 1) or (saw_stateful and depth != 0):
             raise SystemExit(f"{opname}.{operator_name}: invalid final semantic stack depth {depth}")
     operations[opname] = (opid, operators, operand_bytes, control_flow, programs)
