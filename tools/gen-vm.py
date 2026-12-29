@@ -78,6 +78,7 @@ for definition in machine.get("operation", []):
             raise SystemExit(f"invalid semantic primitive contract: {primitive_name}")
     for operator_name, expression in programs.items():
         depth = 0
+        required_input = 0
         saw_stateful = False
         terminated = False
         for index, token in enumerate(expression.split()):
@@ -87,8 +88,7 @@ for definition in machine.get("operation", []):
             pops, pushes, kind = contract["pops"], contract["pushes"], contract["effect"]
             if terminated:
                 raise SystemExit(f"{opname}.{operator_name}: instruction follows terminal primitive")
-            if depth < pops:
-                raise SystemExit(f"{opname}.{operator_name}: semantic stack underflow at {token}")
+            required_input = max(required_input, pops - depth)
             depth = depth - pops + pushes
             if depth > 16:
                 raise SystemExit(f"{opname}.{operator_name}: semantic stack limit exceeded")
@@ -96,8 +96,8 @@ for definition in machine.get("operation", []):
             if kind in ("terminal", "branch", "conditional_branch") and index != len(expression.split()) - 1:
                 raise SystemExit(f"{opname}.{operator_name}: control-flow primitive must be last")
             terminated = kind in ("terminal", "branch", "conditional_branch")
-        if (not saw_stateful and depth != 1) or (saw_stateful and depth != 0):
-            raise SystemExit(f"{opname}.{operator_name}: invalid final semantic stack depth {depth}")
+        if not saw_stateful and (required_input != 0 or depth != 1):
+            raise SystemExit(f"{opname}.{operator_name}: invalid expression stack contract")
     operations[opname] = (opid, operators, operand_bytes, control_flow, programs)
     operation_ids.add(opid)
 if not operations:
