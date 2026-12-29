@@ -417,6 +417,13 @@ A unified profiler may attribute costs to source locations, functions/call sites
 
 A common provenance model should link source identity to frontend symbols/compiler entities and, when present, IR, bytecode, native entities and runtime execution identity. It must survive optimization, linking, caching, loading, JIT generation and deoptimization. IR-less paths must work with absent IR identity rather than manufacturing one.
 
+Hardware-assisted debugging and profiling facilities are subject to the same accessibility rules as other hardware capabilities. Physical presence of performance-monitoring counters, debug registers, hardware breakpoints/watchpoints, trace units, sampling facilities or processor context facilities does not imply that generated user-space tools can access them.
+
+When a hardware debugging or profiling facility is inaccessible because of OS policy, privilege restrictions, virtualization or platform limitations, the generator must by default generate and select a software-based implementation of the requested debugging or profiling functionality where its semantics can be provided. It may instead use an accessible OS-, kernel-, hypervisor- or platform-mediated interface when suitable. Examples include software breakpoints or instrumentation when hardware breakpoints are unavailable, compiler/runtime instrumentation or software event sampling when hardware performance counters are inaccessible, and software tracing when processor trace facilities cannot be controlled.
+
+Software fallbacks must preserve the requested observable debugging/profiling contract as far as possible, while explicitly representing limitations such as sampling precision, timing overhead, unavailable hardware events, inability to observe external/native code, or inability to stop/inspect a protected process. The generator must not claim hardware-level precision or coverage from a software implementation. If a requested measurement or debugging operation cannot be implemented through any accessible mechanism, it must report that limitation. Explicit user constraints requiring a particular hardware facility or forbidding software substitution take precedence.
+
+
 ## 19. Optional developer tooling and editor integrations
 
 Developer tooling is part of the generator's possible output ecosystem, not a mandatory part of every generated compiler. Optional tools include LSP servers, DAP/debug adapters, indexers, linters, formatters, documentation generators, REPLs, debuggers, profilers, disassemblers, test runners, build/test integrations and language-specific editor extensions.
