@@ -63,28 +63,44 @@ for definition in machine.get("operation", []):
         raise SystemExit(f"invalid semantic programs for {opname}")
     if programs and set(programs) != set(operators):
         raise SystemExit(f"{opname}: every operator must have exactly one semantic program")
+    primitive_contracts = {
+        "lhs": (0, 1, "expression", False),
+        "rhs": (0, 1, "expression", False),
+        "add": (2, 1, "expression", False),
+        "sub": (2, 1, "expression", False),
+        "mul": (2, 1, "expression", False),
+        "div_s": (2, 1, "expression", False),
+        "eq": (2, 1, "expression", False),
+        "halt": (0, 0, "terminal", True),
+        "push_i32_operand": (0, 1, "stateful", False),
+        "duplicate": (1, 2, "stateful", False),
+        "discard": (1, 0, "stateful", False),
+        "load_local_u8": (0, 1, "stateful", False),
+        "store_local_u8": (1, 0, "stateful", False),
+        "branch_i16": (0, 0, "branch", True),
+        "branch_zero_i16": (1, 0, "conditional_branch", True),
+    }
     for operator_name, expression in programs.items():
         depth = 0
-        stateful = False
-        for token in expression.split():
-            if token in ("lhs", "rhs"):
-                depth += 1
-            elif token in ("add", "sub", "mul", "div_s", "eq"):
-                if depth < 2:
-                    raise SystemExit(f"{opname}.{operator_name}: expression stack underflow")
-                depth -= 1
-            elif token in ("halt", "push_i32_operand", "duplicate", "discard",
-                           "load_local_u8", "store_local_u8", "branch_i16",
-                           "branch_zero_i16"):
-                # Stateful generic semantic primitives consume/update VM state.
-                # Their operand and stack preconditions are checked at execution.
-                stateful = True
-            else:
+        saw_stateful = False
+        terminated = False
+        for index, token in enumerate(expression.split()):
+            if token not in primitive_contracts:
                 raise SystemExit(f"{opname}.{operator_name}: unknown semantic token {token!r}")
+            pops, pushes, kind, terminal = primitive_contracts[token]
+            if terminated:
+                raise SystemExit(f"{opname}.{operator_name}: instruction follows terminal primitive")
+            if depth < pops:
+                raise SystemExit(f"{opname}.{operator_name}: semantic stack underflow at {token}")
+            depth = depth - pops + pushes
             if depth > 16:
-                raise SystemExit(f"{opname}.{operator_name}: expression stack limit exceeded")
-        if (not stateful and depth != 1) or (stateful and depth not in (0, 1)):
-            raise SystemExit(f"{opname}.{operator_name}: invalid final expression stack depth")
+                raise SystemExit(f"{opname}.{operator_name}: semantic stack limit exceeded")
+            saw_stateful |= kind != "expression"
+            if terminal and index != len(expression.split()) - 1:
+                raise SystemExit(f"{opname}.{operator_name}: terminal primitive must be last")
+            terminated = terminal
+        if (not saw_stateful and depth != 1) or (saw_stateful and depth != 0):
+            raise SystemExit(f"{opname}.{operator_name}: invalid final semantic stack depth {depth}")
     operations[opname] = (opid, operators, operand_bytes, control_flow, programs)
     operation_ids.add(opid)
 if not operations:
