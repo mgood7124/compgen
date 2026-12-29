@@ -45,7 +45,7 @@ It emits a tiny AArch64 assembly function and an initial JSON CDIR record. Its o
 - CGDL: typed semantic, IR, ISA, ABI, object, linker and debugger declarations.
 - JSON: deterministic, versioned CDIR serialization and interchange.
 
-See [docs/design.md](docs/design.md), [ROADMAP.md](ROADMAP.md), and `specs/termux-aarch64/`.
+See the [master project reference](docs/MASTER-PROJECT-REFERENCE.md) for the complete intended feature set and architecture, [docs/design.md](docs/design.md) for earlier design notes, [ROADMAP.md](ROADMAP.md) for implementation milestones, and `specs/termux-aarch64/` for the current target definitions.
 
 ## Non-optimizing policy
 
