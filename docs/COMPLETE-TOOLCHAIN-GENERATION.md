@@ -593,37 +593,58 @@ Conformance tests must eventually demonstrate:
 
 This access model applies to all generated hardware-dependent components, not only virtual memory and exception handling. Device access, performance counters, timers, executable-memory transitions, cache maintenance, debug registers and other privileged facilities must likewise distinguish physical presence from effective accessibility.
 
-### 24.5 Runtime capability detection and automatic implementation selection
+### 24.5 Capability resolution and implementation selection
 
-If the specification does not explicitly select an implementation path or prescribe a fixed hardware/software/mediated provider, the generated program must detect the capabilities available in its actual runtime environment and select an appropriate implementation automatically. This is the default for unspecified implementation choices; it must not require the user to enumerate every supported execution environment or manually request ordinary software fallbacks.
+When the specification does not explicitly select an implementation path, the generator should choose an appropriate implementation using the capability information that is actually available. Runtime detection is a useful default where reliable, safe and meaningful, but it is not universally possible and must never be treated as a mandatory or infallible mechanism.
 
-The generator must therefore generate the capability-detection logic, provider implementations and selection/dispatch logic needed for the requested feature. Detection and selection are part of the generated component, not assumptions made once by the generator on the build host. Build-host capabilities must never be mistaken for capabilities of the eventual execution host.
+The generator must support multiple, composable capability-resolution strategies. Depending on the target and deployment model, these may include:
+- **Specification-time selection:** the user or language/toolchain specification explicitly selects a provider or constrains the allowed providers.
+- **Generation-time selection:** the target description, declared execution environment or cross-compilation profile provides sufficiently authoritative capability information to choose an implementation while generating artifacts.
+- **Build/deployment configuration:** a deployment profile, packaging manifest, administrator-provided configuration or platform integration selects or constrains providers.
+- **Runtime detection:** generated code probes capabilities using documented, safe and sufficiently reliable interfaces available in the actual execution context.
+- **Runtime service negotiation:** the generated program asks an OS, kernel, hypervisor, firmware, driver, host runtime or other declared service which operations it provides.
+- **Explicit application/host selection:** an embedding application or host supplies capability information or a provider through a declared API.
+- **Conservative portable selection:** when reliable detection is unavailable, select a software or otherwise portable implementation that satisfies the contract, without attempting unsafe probes.
+- **User-defined resolution:** a specification may provide a resolver, policy or selection function using the generator's declared capability model.
 
-Runtime resolution must, as applicable:
-- Detect architectural and hardware support using documented, safe mechanisms.
-- Determine whether the current process and privilege context can actually use the facility.
-- Discover and validate available OS-, kernel-, hypervisor-, firmware- or platform-mediated interfaces.
-- Account for process/container policy, virtualization, executable-memory policy, permissions and other runtime restrictions.
-- Select the best valid accessible provider while preserving the specified semantics and constraints.
-- Select a generated software provider automatically when hardware and mediated providers are unavailable or inaccessible and software can satisfy the contract.
-- Fall back safely if an optional provider fails to initialize or becomes unavailable, where the contract permits fallback.
-- Report a clear runtime capability error when no provider can satisfy a required operation.
+These strategies may be combined. The specification and generated capability model must identify which information is authoritative, which is advisory, how conflicts are resolved, and what happens when information is missing, stale, contradictory or unverifiable. Build-host capabilities must never be mistaken for target or execution-host capabilities. Generation-time facts, deployment configuration and runtime observations must remain distinguishable.
 
-Capability probing must be safe and context-appropriate. Generated user-space code must not probe privileged facilities by blindly executing privileged instructions, accessing protected registers or relying on faults as a normal detection mechanism. It should use documented feature enumeration, OS interfaces and safe capability queries. Detection results must be scoped to the relevant process, execution context and environment; they must not be treated as universally valid across machines or privilege boundaries.
+The generator must generate the provider implementations and the resolution/dispatch mechanisms required by the selected strategies. It must not require runtime detection merely because a choice was omitted from the specification. If runtime detection is impossible, unsafe, unsupported or unreliable, the generated artifact must use another declared strategy or a conservative implementation where possible.
 
-Where capabilities can change during execution, the generated implementation must define revalidation, failure handling and any transition to another provider. It must not switch providers in a way that violates observable semantics, data ownership, synchronization or state continuity. If safe transition is impossible, it must fail according to the declared contract rather than silently corrupting state or weakening guarantees.
+Capability information must distinguish at least:
+- **Available:** the operation is known to be usable through a specified provider in the relevant context.
+- **Unavailable:** the operation is known not to be usable in that context.
+- **Unknown:** available evidence is insufficient to establish either state.
+- **Restricted/conditional:** use depends on permissions, configuration, lifecycle state, resource availability or another stated condition.
+- **Advisory:** a source suggests support but does not guarantee that the operation will succeed.
 
-Implementation selection follows these rules:
-1. Explicit implementation and capability constraints in the specification are authoritative.
-2. Otherwise, choose an accessible hardware implementation when it is suitable and satisfies the contract.
-3. Prefer an appropriate accessible mediated implementation when required by the platform or when it is the valid provider for the requested operation.
-4. Otherwise, select a generated software implementation if it satisfies the contract.
-5. Fail explicitly only when no available provider can meet the required semantics and constraints.
+Unknown must not be silently treated as available. Nor should unknown automatically mean unavailable if a safe, portable provider can satisfy the contract. The resolver must apply the declared policy and retain the distinction in capability metadata and diagnostics.
 
-The generated capability resolver may select different providers on different machines, operating systems, process privilege levels or runtime environments from the same generated artifact, provided that all selected paths conform to the same declared contract. Where provider semantics or guarantees differ, those differences must be exposed through capability metadata and must not be silently presented as equivalent.
+Where runtime probing is selected, it must:
+- Use documented and safe mechanisms appropriate to the execution context.
+- Establish effective usability, not merely physical presence or architectural support, to the extent the available interface permits.
+- Account for OS policy, privilege, virtualization, container/process restrictions and mediated interfaces when discoverable.
+- Avoid probing privileged facilities by blindly executing privileged instructions, accessing protected registers or intentionally triggering faults.
+- Represent uncertainty and limitations when the platform cannot provide authoritative answers.
+- Handle initialization failures and races between detection and actual use.
+- Revalidate capabilities only where the contract and platform make this meaningful and safe.
 
-This runtime-selection rule applies to every optional hardware-dependent subsystem, including virtual memory, exception/fault handling, debugging, profiling, timers, performance counters, tracing, executable-memory management, cache maintenance, device access and future generated components. In particular, when debugging or profiling implementation details are unspecified, the generated tools must detect available debug/trace/counter facilities and OS interfaces at runtime, then select suitable hardware-assisted, mediated or software instrumentation/sampling paths automatically.
+A successful probe does not guarantee that a later operation cannot fail: permissions may change, resources may be exhausted, devices may disappear, services may be revoked, or another process may alter relevant state. Generated providers must handle operation-time failures according to their contracts. Provider switching is permitted only when state, ownership, synchronization and observable semantics can be preserved; otherwise the implementation must report failure rather than corrupt state or silently weaken guarantees.
 
-Conformance tests must cover the same generated artifact selecting different valid providers under simulated or real environments with different capability and privilege profiles, safe handling of failed probes and initialization, fallback after permitted runtime capability loss, and explicit failure when user constraints cannot be met.
+When implementation selection is unspecified, the general preference is to use the most appropriate provider that can be established as usable and that satisfies the requested contract. An accessible hardware provider may be preferred where it offers a relevant benefit; a suitable mediated provider may be necessary or preferable on hosted systems; and a generated software provider should be selected when hardware/mediated paths are unavailable, uncertain under the applicable policy, or needlessly restrictive, provided the software provider satisfies the contract. The specification may define a different preference or forbid particular providers.
 
+Automatic software fallback is not permission to claim guarantees software cannot reproduce. For example, software address translation does not provide hardware-enforced process isolation, software instrumentation does not provide hardware trace precision, and a user-space exception handler cannot replace privileged trap interception. If no provider can satisfy a required semantic or security guarantee, report the exact unmet requirement. Explicit hardware-only, provider-specific or no-fallback constraints take precedence.
+
+The same generated artifact may select different providers on different machines or in different process contexts when the selected resolution strategy supports that. This is desirable, but not a requirement where target facts are fixed at generation/deployment time or runtime detection is unavailable. Provider differences and limitations must be exposed through capability metadata rather than silently presented as equivalent.
+
+This resolution model applies to every optional hardware-dependent subsystem, including virtual memory, exception/fault handling, debugging, profiling, timers, performance counters, tracing, executable-memory management, cache maintenance, device access and future generated components. For example, a debugging tool may use generation-time knowledge of a target, a deployment-selected OS tracing service, runtime-detected hardware breakpoints, or software instrumentation; it must not assume that all environments can reliably report hardware debug capabilities.
+
+Conformance tests must cover:
+- Generation-time, deployment-time, runtime and host-supplied resolution strategies.
+- Unknown, unavailable, restricted, advisory and contradictory capability information.
+- Safe behaviour when probes are unsupported, inconclusive or fail.
+- Conservative software selection when detection is unavailable and software satisfies the contract.
+- Different provider choices for the same artifact under different valid environment profiles.
+- Operation-time failures, capability revocation and permitted provider transitions.
+- Explicit failure when user constraints or required semantics cannot be met.
 
