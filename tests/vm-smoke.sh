@@ -249,8 +249,8 @@ import subprocess
 machine = Path("specs/vm/semantic-machine.toml").read_text()
 spec = Path("specs/vm/stack8.toml").read_text()
 for old, new, label in [
-    ('duplicate = "duplicate"', 'duplicate = "discard duplicate"', "stateful stack underflow"),
     ('execute = "halt"', 'execute = "halt discard"', "primitive after terminator"),
+    ('pops = 1', 'pops = -1', "negative primitive stack contract"),
 ]:
     Path("build/semantic-machine.toml").write_text(machine.replace(old, new))
     Path("build/vm-invalid-program.toml").write_text(spec)
