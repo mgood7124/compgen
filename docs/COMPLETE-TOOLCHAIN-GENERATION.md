@@ -619,6 +619,28 @@ This policy does not mean every operation can be meaningfully or efficiently imp
 
 The policy also does not require native inlining specifically. Inlining is one possible acceleration technique; the generator may use an out-of-line native routine, OS/platform-mediated service, vectorized implementation, JIT/AOT specialization or another declared mechanism when more appropriate. The software implementation remains the correctness baseline unless the specification explicitly defines otherwise.
 
+### 24.5.2 Optional inlining of generated software mechanisms into native code
+
+The generator must distinguish between (a) compiling a software component itself into native code and (b) embedding that component's implementation directly into other generated native code. The latter is **optional software-mechanism inlining** and must be independently selectable through specifications, optimization policies or generation options. It is not implied merely because native implementations are available.
+
+When enabled and semantically valid, the generator should be able to inline or specialize the actual generated implementation of a software mechanism into the native code that uses it. This includes mechanisms such as software PTE/address-translation checks, bounds and permission checks, software security enforcement, exception checks, memory-management operations, instrumentation and runtime support. The generated machine code should perform the required mechanism directly rather than unconditionally branching out of JIT-generated code into a VM/interpreter dispatcher and then calling a separate software implementation for that operation.
+
+For example, if a VM provides software-managed PTE validation and a JIT compiles a memory access, an enabled inlining policy may embed the generated PTE lookup, permission validation and required checks directly into the JIT-compiled access sequence. It should not have to leave the JIT code, enter the VM dispatch loop, and then call the PTE implementation merely because that implementation was originally expressed as a VM/runtime component. The exact operations and data layout still come from the virtual-memory and PTE specifications; this requirement does not prescribe a fixed PTE format or algorithm.
+
+Inlining must be optional at suitable granularities, which may include per mechanism, call site, generated component, compilation tier, target or deployment profile. When disabled, the generated native code may call a separately compiled native implementation through a declared ABI or runtime interface. Such a call must not be confused with a mandatory transition into the VM interpreter: the software mechanism can remain a normal native routine even when it is not inlined. Where the user's program is intentionally executing only as bytecode in a pure VM, no native-code inlining is required for that program; the VM may invoke its software implementation through its ordinary execution model.
+
+The generator/JIT must have enough semantic and implementation information to inline the mechanism correctly, rather than copying opaque source text or relying on handwritten special cases. Generated inline forms and out-of-line forms must derive from the same component specification or canonical implementation representation. The policy must account for dependencies, calling conventions, data layout, memory ordering, synchronization, state ownership, exceptions/traps, safepoints, deoptimization and debug/source provenance as applicable. Inlining must preserve the specified observable behaviour and security guarantees. If a mechanism cannot safely be embedded in a particular context, the generator must retain a valid out-of-line path or report the incompatibility; it must not silently omit checks.
+
+Inlining policy must also account for code size, compile time, instruction-cache pressure, register pressure, duplication, patchability and runtime update requirements. The user may prefer smaller code or centralized updateability over inlining. These are policy/optimization decisions, not semantic changes. Generated artifacts should make the selected policy inspectable and reproducible.
+
+Conformance tests must verify that:
+- An enabled JIT inlining policy emits the selected software mechanism into the generated native code path, without an unnecessary VM-dispatch transition for that operation.
+- A disabled policy uses the specified out-of-line implementation or the selected bytecode execution path.
+- Inlined and out-of-line forms preserve the same required semantics, checks and security guarantees.
+- Inlining cannot remove, weaken or bypass required PTE, permission, bounds or security checks.
+- Inlining is rejected or falls back safely when ABI, state, synchronization, exception, safepoint or deoptimization constraints cannot be satisfied.
+- Pure VM execution remains valid without generating native code for the user's program.
+
 Conformance tests must verify that:
 - The default generated artifact has a functioning software implementation without hardware probing.
 - Disabling native acceleration does not change the specified observable semantics.
