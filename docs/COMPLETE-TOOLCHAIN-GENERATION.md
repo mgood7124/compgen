@@ -595,6 +595,34 @@ This access model applies to all generated hardware-dependent components, not on
 
 ### 24.5 Capability resolution and implementation selection
 
+### 24.5.1 Software-first implementation and optional native acceleration
+
+Unless a specification explicitly requires a different provider or execution model, the default generated implementation strategy is **software-first, native-accelerated**. The generator must produce a complete software implementation that establishes the component's baseline behaviour and semantics. It may additionally generate or select native acceleration when the target, execution context and toolchain provide a suitable, accessible and safe mechanism.
+
+Native acceleration may include compiler intrinsics, inline native instructions, generated native routines, vector or other processor facilities, hardware-assisted operations, or other target-specific acceleration mechanisms. Native inlining is an optimization opportunity, not a requirement for correctness and not a reason to make the software implementation incomplete. The generated software path must remain usable when acceleration is unavailable, inaccessible, unsupported by the compiler/toolchain, disabled by policy, unsafe to establish, or unsuitable for the current execution context.
+
+The generator should prefer this model for optional hardware-dependent facilities and generated subsystems generally:
+- Generate the software implementation as the semantic baseline.
+- Generate native-accelerated variants only when supported by authoritative target information, safe capability information, explicit configuration or another declared resolution strategy.
+- Use safe, documented runtime detection only when it is useful and appropriate; runtime probing is not required to select the software baseline.
+- Where dispatch is needed, generate a safe selection mechanism that can choose an accelerated implementation without making startup or ordinary execution depend on a risky probe.
+- Permit compile-time or deployment-time selection when runtime detection is unavailable, unsafe or unnecessary.
+- Retain a software path for fallback unless the specification explicitly forbids it or the requested contract cannot be implemented in software.
+- Ensure accelerated and software variants satisfy the same specified observable contract, including edge cases, error behaviour, state transitions and memory-ordering requirements where applicable.
+- Expose differences that cannot be made equivalent as explicit capability or contract differences; never silently claim that an accelerated variant preserves guarantees it cannot provide.
+
+This policy does not mean every operation can be meaningfully or efficiently implemented in software. If a requested capability fundamentally requires hardware or privileged platform support—for example, hardware-enforced isolation, direct physical-memory control, privileged trap interception or a required device operation—the specification must express that requirement. The generator must not replace it with a software approximation that falsely claims equivalent guarantees. If the requirement is not met, generation or execution must fail clearly.
+
+The policy also does not require native inlining specifically. Inlining is one possible acceleration technique; the generator may use an out-of-line native routine, OS/platform-mediated service, vectorized implementation, JIT/AOT specialization or another declared mechanism when more appropriate. The software implementation remains the correctness baseline unless the specification explicitly defines otherwise.
+
+Conformance tests must verify that:
+- The default generated artifact has a functioning software implementation without hardware probing.
+- Disabling native acceleration does not change the specified observable semantics.
+- An accelerated implementation is selected only through a safe, valid resolution path.
+- Unsupported, inaccessible, unknown or unsafe-to-detect acceleration leaves the software implementation usable.
+- Software and accelerated implementations agree on specified behaviour and edge cases, or explicitly report declared differences.
+- Hardware-required contracts are not silently weakened into software approximations.
+
 When the specification does not explicitly select an implementation path, the generator should choose an appropriate implementation using the capability information that is actually available. Runtime detection is a useful default where reliable, safe and meaningful, but it is not universally possible and must never be treated as a mandatory or infallible mechanism.
 
 The generator must support multiple, composable capability-resolution strategies. Depending on the target and deployment model, these may include:
