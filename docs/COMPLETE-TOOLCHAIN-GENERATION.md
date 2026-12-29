@@ -449,3 +449,75 @@ The generator must demonstrate that optionality is real, not merely described:
 - Debug/profiling provenance works with both IR and IR-less paths.
 
 These tests complement the component-specific generation acceptance criteria in Section 7. They must be implemented as conformance tests as the relevant generator capabilities become available; documenting them does not imply they are already implemented.
+
+## 21. Specification-generated virtual memory and PTE systems
+
+Virtual memory is an independently optional generated capability. When selected, the generator must be able to describe and generate hardware-backed, software-managed, and hybrid virtual-memory systems. These are not mutually exclusive global modes: one generated system may combine hardware translation with software allocation, policy, fault handling or emulation.
+
+The specification model must be capable of describing, where applicable:
+- Page-table entry (PTE) fields, bit layouts, encodings, flags and validity rules.
+- Page sizes, huge pages, alignment and address-space widths.
+- Flat, multi-level, hierarchical, inverted or other page-table organizations.
+- Virtual-to-physical translation, address-space identifiers and translation contexts.
+- Read, write, execute, privilege, cacheability and other access permissions.
+- TLB structure, lookup, invalidation, tagging and management policies.
+- Page allocation, reclamation, reservation and backing-store relationships.
+- Mapping, unmapping, remapping, shared/private mappings and copy-on-write.
+- Demand paging, lazy allocation, swapping or backing-store policies where selected.
+- Page-fault classification, dispatch, resolution, propagation and unrecoverable-fault behaviour.
+- Hardware MMU integration, software-managed translation, emulation and virtualization interfaces.
+
+PTE layouts, address-translation rules, permission semantics, fault causes and hardware register interactions must be specification-defined. The generator must not assume a particular processor's PTE bit assignments, page-table depth, page size, MMU register layout or fault semantics. Target-specific hardware interfaces must be supplied by the relevant architecture/platform specification.
+
+The generated design must permit responsibilities to be divided between hardware and software at the level of individual mechanisms. Examples include hardware page walks with software-managed page allocation; hardware permission enforcement with software mapping policy; software translation over a physical address space; or hardware-assisted translation with software-managed TLB invalidation and page-fault resolution.
+
+A software-managed implementation must remain possible on targets without a hardware MMU. A hardware-backed implementation must describe the hardware contract and generate the software integration required by the selected environment. A hybrid implementation must state which layer owns each operation and how transitions, synchronization and failures are handled.
+
+Virtual memory must not be imposed on environments that do not request it. If selected, its dependencies (for example a physical-memory provider, address-space model, trap/fault interface or page allocator) must be declared and resolved explicitly. Hardware support, software support and hybrid composition are capabilities to validate, not assumptions inferred from a target name.
+
+## 22. Specification-generated exception and trap runtimes
+
+Exception handling is an independently optional generated capability. The generator must support hardware-based, software-based and hybrid exception mechanisms, including combinations in which hardware detects or enters a fault while generated software performs classification, propagation, unwinding, cleanup and recovery.
+
+The specification model must be able to describe, where applicable:
+- Exception and fault types, identities, payloads, metadata and hierarchies.
+- Exception creation, propagation, matching, handling, rethrow and chaining.
+- Handler selection, nesting, scope and propagation boundaries.
+- Stack unwinding, frame descriptions and register/context restoration.
+- Cleanup, destructor, finally and defer execution, including ordering guarantees.
+- Typed and untyped exception models.
+- Table-based, stack-based, zero-cost, setjmp/longjmp-like or other specified handling mechanisms.
+- Processor exceptions, traps, interrupts and hardware fault entry/return contracts.
+- Software-generated exceptions and runtime faults.
+- Foreign-function interfaces and interoperability with native or foreign exception mechanisms.
+- Source locations, generated-code mappings and debugging/unwinding metadata.
+- Unhandled-exception policy, termination and recovery behaviour.
+
+The model must distinguish language-level exceptions, processor exceptions/traps, and operating-system signals or faults. They are different mechanisms with different origins and contracts. Specifications may define adapters or interoperability between them, but the generator must not silently equate them.
+
+Hardware and software responsibilities must be independently describable and composable. For example, hardware may provide trap entry and saved processor context while software performs handler matching and stack unwinding; software may implement all language-level exception semantics over a simple VM; or a hybrid may use hardware-supported unwind/context facilities with generated language-specific cleanup and propagation logic.
+
+The selected exception model must define its observable semantics, including handler matching, propagation, cleanup order, nested failures, rethrow/chaining, foreign boundaries and terminal behaviour. The generator must not hardcode a single exception ABI, unwind format, processor trap model or operating-system signal policy.
+
+Exception handling is optional. A runtime without exceptions must not acquire an exception subsystem by default. When requested, dependencies such as unwind metadata, stack/frame descriptions, trap entry, runtime support or foreign ABI adapters must be declared and resolved. A selected exception model must be integrated consistently with every requested interpreter, VM, JIT, AOT, native and hybrid execution path.
+
+## 23. Hardware/software composition and acceptance tests for memory and exceptions
+
+Virtual-memory and exception specifications must support composition at mechanism granularity rather than forcing a single hardware/software choice. For each operation or responsibility, a specification must be able to identify the provider (hardware, generated software, external platform service or a declared combination), its interface, required capabilities, ownership and failure behaviour.
+
+The generator must validate that the selected composition is implementable for the declared target/environment. Missing hardware facilities may be replaced by software only when the specification provides a valid software implementation; the generator must not silently substitute different semantics. Hardware-assisted paths must declare required features and provide a defined fallback only when one is explicitly specified.
+
+Conformance tests must eventually demonstrate:
+- A software-managed virtual-memory implementation on a target without a hardware MMU.
+- A hardware-backed implementation with specification-defined PTE layouts and translation rules.
+- A hybrid implementation that assigns translation, allocation, permissions and fault handling across hardware and software.
+- Different page-table/PTE layouts generated from different specifications without generator-source changes.
+- Software-only exception propagation and unwinding.
+- Hardware trap entry integrated with software exception handling.
+- A hybrid exception implementation using hardware context capture and generated software handler/cleanup logic.
+- Distinct treatment and explicitly specified adaptation of language exceptions, processor traps and OS signals.
+- Consistent selected memory and exception semantics across the requested VM/interpreter, JIT, AOT, native and hybrid paths.
+- No virtual-memory or exception subsystem when neither capability is selected.
+
+These are generation acceptance requirements, not claims that the corresponding implementations already exist.
+
