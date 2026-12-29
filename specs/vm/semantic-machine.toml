@@ -93,3 +93,38 @@ effect = "branch"
 pops = 1
 pushes = 0
 effect = "conditional_branch"
+
+[primitive.lhs]
+pops = 0
+pushes = 1
+effect = "expression"
+
+[primitive.rhs]
+pops = 0
+pushes = 1
+effect = "expression"
+
+[primitive.add]
+pops = 2
+pushes = 1
+effect = "expression"
+
+[primitive.sub]
+pops = 2
+pushes = 1
+effect = "expression"
+
+[primitive.mul]
+pops = 2
+pushes = 1
+effect = "expression"
+
+[primitive.div_s]
+pops = 2
+pushes = 1
+effect = "expression"
+
+[primitive.eq]
+pops = 2
+pushes = 1
+effect = "expression"
