@@ -242,4 +242,22 @@ for p in build/vm-divzero.cgvm build/vm-invalid-op.cgvm build/vm-truncated-op.cg
         exit 1
     fi
 done
+# Stateful semantic programs use specification-authored stack contracts.
+python3 - <<'PY'
+from pathlib import Path
+import subprocess
+machine = Path("specs/vm/semantic-machine.toml").read_text()
+spec = Path("specs/vm/stack8.toml").read_text()
+for old, new, label in [
+    ('duplicate = "duplicate"', 'duplicate = "discard duplicate"', "stateful stack underflow"),
+    ('execute = "halt"', 'execute = "halt discard"', "primitive after terminator"),
+]:
+    Path("build/semantic-machine.toml").write_text(machine.replace(old, new))
+    Path("build/vm-invalid-program.toml").write_text(spec)
+    result = subprocess.run(["python3", "tools/gen-vm.py", "build/vm-invalid-program.toml",
+                             "build/vm-invalid-program.h"], stdout=subprocess.DEVNULL,
+                            stderr=subprocess.DEVNULL)
+    assert result.returncode != 0, f"generator accepted {label}"
+Path("build/semantic-machine.toml").write_text(machine)
+PY
 echo "VM smoke tests passed"
