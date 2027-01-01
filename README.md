@@ -108,20 +108,17 @@ Persistent Kilo CLI project rules are provided in `.kilocode/rules/`, with repos
 
 This is a small, native C executable implementing CompGen's own stack bytecode
 format; it is not a JVM and does not run Java bytecode. The VM accepts CGVM v1
-containers. `tools/compile-vm.py` compiles a small MiniC
-subset containing a single `int main()` that returns an integer expression:
+containers. The source generator in `cg-vm/` compiles the documented MiniC
+subset into bytecode that `build/cg-vm` can execute:
 
 ```sh
-python3 tools/gen-vm-assembler.py specs/vm/stack8.toml specs/vm/assembler.toml build/vm-assembler.json
-python3 tools/asm-vm.py build/vm-assembler.json examples/vm/add.asm build/add.cgvm
-python3 tools/compile-vm.py build/vm-assembler.json examples/vm/answer.mc build/answer.cgvm
-build/cg-vm build/answer.cgvm
+python3 cg-vm/generate.py examples/vm/control.mc build/control.cgvm
+build/cg-vm build/control.cgvm
 ```
 
-The current frontend supports integer literals, parentheses, unary minus,
-`+`, `-`, `*`, `/`, and `==`, with normal arithmetic precedence. It does not
-yet support declarations, variables, additional functions, or control-flow
-statements. This is an initial compiler prototype, not a complete MiniC
-frontend or a fully generated compiler.
+It supports a single `int main()`, scalar integer locals, assignments, return,
+nested blocks, `if`/`else`, `while`, integer expressions, unary minus, `+`, `-`,
+`*`, `/`, and `==`. Functions/calls, pointers, arrays and general C syntax are
+not supported by this toy VM target.
 
 Continue development on `spec-driven-toolchain`.

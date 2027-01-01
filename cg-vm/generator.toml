@@ -1,0 +1,5 @@
+schema = "CGVM-GENERATOR"
+version = 1
+language = "language.ebnf"
+vm_spec = "../specs/vm/stack8.toml"
+assembler_spec = "../specs/vm/assembler.toml"

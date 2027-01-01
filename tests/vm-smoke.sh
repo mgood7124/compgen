@@ -179,7 +179,8 @@ EOF
 python3 tools/asm-vm.py build/vm-assembler.json build/semantic-stack.asm build/semantic-stack.cgvm
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild src/vm.c -o build/cg-vm
 python3 tools/asm-vm.py build/vm-assembler.json examples/vm/add.asm build/assembled-add.cgvm
-python3 tools/compile-vm.py build/vm-assembler.json examples/vm/answer.mc build/compiled-answer.cgvm
+python3 cg-vm/generate.py examples/vm/answer.mc build/compiled-answer.cgvm
+python3 cg-vm/generate.py examples/vm/control.mc build/compiled-control.cgvm
 python3 - <<'PY'
 from pathlib import Path
 import struct
@@ -232,18 +233,28 @@ Path("build/compiled-invalid.mc").write_text(
     "int main() { return 1 + ; }\n")
 Path("build/compiled-overflow.mc").write_text(
     "int main() { return 2147483648; }\n")
+Path("build/compiled-undeclared.mc").write_text(
+    "int main() { return missing; }\n")
+local_declarations = "\n".join(
+    f"int value{index} = 0;" for index in range(257)
+)
+Path("build/compiled-too-many-locals.mc").write_text(
+    f"int main() {{ {local_declarations} return 0; }}\n"
+)
 PY
 test "$(build/cg-vm build/vm-add.cgvm)" = 42
 test "$(build/cg-vm-custom build/vm-add.cgvm)" = -4
 test "$(build/cg-vm-custom-stack build/semantic-stack.cgvm)" = ""
 test "$(build/cg-vm build/assembled-add.cgvm)" = 42
 test "$(build/cg-vm build/compiled-answer.cgvm)" = 42
+test "$(build/cg-vm build/compiled-control.cgvm)" = 42
 test "$(build/cg-vm build/branch.cgvm)" = 42
 test "$(build/cg-vm build/vm-local.cgvm)" = 42
-python3 tools/compile-vm.py build/vm-assembler.json build/compiled-expression.mc build/compiled-expression.cgvm
+python3 cg-vm/generate.py build/compiled-expression.mc build/compiled-expression.cgvm
 test "$(build/cg-vm build/compiled-expression.cgvm)" = 1
-for source in build/compiled-invalid.mc build/compiled-overflow.mc; do
-    if python3 tools/compile-vm.py build/vm-assembler.json "$source" build/should-not-exist.cgvm >/dev/null 2>&1; then
+for source in build/compiled-invalid.mc build/compiled-overflow.mc \
+              build/compiled-undeclared.mc build/compiled-too-many-locals.mc; do
+    if python3 cg-vm/generate.py "$source" build/should-not-exist.cgvm >/dev/null 2>&1; then
         echo "VM compiler accepted invalid source: $source" >&2
         exit 1
     fi

@@ -1342,7 +1342,7 @@ The repository contains:
 
 ### 35.2 Current compiler limitations
 
-The README describes the compiler as an early prototype that accepts a very small MiniC example, including a return-literal program. It is not a general C compiler and does not provide full C parsing, semantics, optimization, code generation or linking.
+The Termux/AArch64 compiler remains an early prototype that accepts a very small MiniC example, including a return-literal program. The separate `cg-vm/` generator supports only the single-function, scalar/local/control-flow MiniC subset documented for its bytecode target. Neither is a general C compiler; full C parsing, semantics, optimization and native linking remain out of scope or future work.
 
 ### 35.3 Current Termux limitations
 
@@ -1354,7 +1354,7 @@ The existing prototype should not be described as a complete native Termux toolc
 
 The AArch64 assembler supports a narrow instruction subset and limited relocation handling. General AArch64 syntax, full directive semantics, broad relocation families and general expression evaluation remain future work.
 
-The VM assembler still has hardcoded parsing, labels, directives, operand widths and fixups. It is transitional and not yet a generated general-purpose assembler.
+The VM assembler consumes a deterministic JSON description generated from its assembler specification. Its generic parser and byte-emission engine remain handwritten and limited to the declared syntax; it is not a generated general-purpose assembler.
 
 ### 35.5 Current object/linker limitations
 
@@ -1364,7 +1364,7 @@ The canonical object model is defined as a schema contract, but the existing ELF
 
 The repository includes a specification-defined stack VM and semantic-machine description. The VM generator validates selected contracts and emits semantic metadata/programs. The generic C interpreter executes semantic primitives rather than switching on VM instruction IDs for each instruction's behaviour.
 
-The primitive vocabulary and parts of the runtime remain handwritten generic mechanisms. Extending that primitive vocabulary may still require runtime work. The VM remains a prototype and lacks many expected features such as a full compiler, functions/call frames, dynamic imports and complete debug metadata.
+The `cg-vm/` generator parses its documented MiniC subset, lowers locals, arithmetic and control flow, and emits CGVM v1 containers consumed by the C interpreter. The primitive vocabulary and parts of the runtime remain handwritten generic mechanisms. The VM is still a prototype and lacks function calls/call frames, pointers, arrays, dynamic imports and complete debug metadata.
 
 ### 35.7 Current debugger status
 
@@ -1410,7 +1410,7 @@ The complete system is too large to implement as one monolithic change. Work sho
 ### Stage C — VM foundation
 
 - Complete the initial VM semantics and container contract.
-- Build a small compiler that emits the VM.
+- Extend the `cg-vm/` compiler and its language specification as the VM instruction set grows.
 - Improve verification, calls, memory and exception definitions as requested.
 - Keep VM semantics specification-driven.
 - Test with a reference emulator/interpreter.

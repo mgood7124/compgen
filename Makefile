@@ -46,6 +46,7 @@ $(BUILD)/cg-vm: src/vm.c $(BUILD)/vm-spec.h | $(BUILD)
 
 test-vm: $(BUILD)/cg-vm $(BUILD)/vm-assembler.json
 	python3 tools/asm-vm.py $(BUILD)/vm-assembler.json examples/vm/add.asm $(BUILD)/add.cgvm
+	python3 cg-vm/generate.py examples/vm/control.mc $(BUILD)/control.cgvm
 	sh tests/vm-smoke.sh
 
 $(BUILD)/a64-encodings.h: specs/termux-aarch64/isa.cgdl tools/gen-a64-encodings.py | $(BUILD)

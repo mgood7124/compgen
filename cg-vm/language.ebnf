@@ -1,0 +1,22 @@
+program       = "int", "main", "(", ")", block ;
+block         = "{", { block_item }, "}" ;
+block_item    = declaration | statement ;
+declaration   = "int", identifier, [ "=", expression ], ";" ;
+statement     = assignment
+              | return_statement
+              | if_statement
+              | while_statement
+              | block ;
+assignment    = identifier, "=", expression, ";" ;
+return_statement = "return", expression, ";" ;
+if_statement  = "if", "(", expression, ")", statement,
+                [ "else", statement ] ;
+while_statement = "while", "(", expression, ")", statement ;
+expression    = equality ;
+equality      = additive, { "==", additive } ;
+additive      = multiplicative, { ("+" | "-"), multiplicative } ;
+multiplicative = unary, { ("*" | "/"), unary } ;
+unary         = "-", unary | primary ;
+primary       = integer | identifier | "(", expression, ")" ;
+identifier    = letter, { letter | digit | "_" } ;
+integer       = digit, { digit } ;
