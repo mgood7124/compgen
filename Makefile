@@ -38,11 +38,14 @@ test: all
 $(BUILD)/vm-spec.h: specs/vm/stack8.toml specs/vm/semantic-machine.toml tools/gen-vm.py | $(BUILD)
 	python3 tools/gen-vm.py $< $@
 
+$(BUILD)/vm-assembler.json: specs/vm/stack8.toml specs/vm/assembler.toml tools/gen-vm-assembler.py | $(BUILD)
+	python3 tools/gen-vm-assembler.py specs/vm/stack8.toml specs/vm/assembler.toml $@
+
 $(BUILD)/cg-vm: src/vm.c $(BUILD)/vm-spec.h | $(BUILD)
 	$(CC) $(CPPFLAGS) $(CFLAGS) -I$(BUILD) src/vm.c -o $@
 
-test-vm: $(BUILD)/cg-vm
-	python3 tools/asm-vm.py specs/vm/stack8.toml examples/vm/add.asm $(BUILD)/add.cgvm
+test-vm: $(BUILD)/cg-vm $(BUILD)/vm-assembler.json
+	python3 tools/asm-vm.py $(BUILD)/vm-assembler.json examples/vm/add.asm $(BUILD)/add.cgvm
 	sh tests/vm-smoke.sh
 
 $(BUILD)/a64-encodings.h: specs/termux-aarch64/isa.cgdl tools/gen-a64-encodings.py | $(BUILD)

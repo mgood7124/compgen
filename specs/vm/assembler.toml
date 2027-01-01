@@ -1,0 +1,35 @@
+schema = "CGVM-ASSEMBLER"
+version = 1
+comment_prefix = ";"
+label_suffix = ":"
+identifier_pattern = "^[A-Za-z_][A-Za-z0-9_]*$"
+entry_directive = ".entry"
+instruction_case = "upper"
+opcode_width = 1
+default_entry = 0
+
+[operand_encoding.none]
+width = 0
+signed = false
+
+[operand_encoding.u8]
+width = 1
+signed = false
+
+[operand_encoding.i16]
+width = 2
+signed = true
+
+[operand_encoding.i32]
+width = 4
+signed = true
+
+[fixup.relative_i16]
+operand = "i16"
+base = "end_of_instruction"
+target = "label"
+signed = true
+width = 2
+
+[container_header]
+fields = ["version:u16", "flags:u16", "code_size:u32", "entry:u32"]

@@ -104,4 +104,24 @@ A separate `build/cg-ld-merge` utility accepts `--merge OUTPUT.o INPUT.o...`, me
 
 Persistent Kilo CLI project rules are provided in `.kilocode/rules/`, with repository-wide agent guidance in `AGENTS.md`. See [docs/KILO.md](docs/KILO.md) for Termux setup, branch selection, build/test commands, and the recommended Kilo workflow.
 
+## VM prototype
+
+This is a small, native C executable implementing CompGen's own stack bytecode
+format; it is not a JVM and does not run Java bytecode. The VM accepts CGVM v1
+containers. `tools/compile-vm.py` compiles a small MiniC
+subset containing a single `int main()` that returns an integer expression:
+
+```sh
+python3 tools/gen-vm-assembler.py specs/vm/stack8.toml specs/vm/assembler.toml build/vm-assembler.json
+python3 tools/asm-vm.py build/vm-assembler.json examples/vm/add.asm build/add.cgvm
+python3 tools/compile-vm.py build/vm-assembler.json examples/vm/answer.mc build/answer.cgvm
+build/cg-vm build/answer.cgvm
+```
+
+The current frontend supports integer literals, parentheses, unary minus,
+`+`, `-`, `*`, `/`, and `==`, with normal arithmetic precedence. It does not
+yet support declarations, variables, additional functions, or control-flow
+statements. This is an initial compiler prototype, not a complete MiniC
+frontend or a fully generated compiler.
+
 Continue development on `spec-driven-toolchain`.

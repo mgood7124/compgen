@@ -94,6 +94,7 @@ pops = 0
 pushes = 0
 semantics = ["branch_i16"]
 control_flow = "relative_i16"
+fixup = "relative_i16"
 [[instruction]]
 name = "JZ"
 opcode = 11
@@ -102,6 +103,7 @@ pops = 1
 pushes = 0
 semantics = ["branch_zero_i16"]
 control_flow = "conditional_relative_i16"
+fixup = "relative_i16"
 [[instruction]]
 name = "EQ"
 opcode = 12
@@ -115,9 +117,11 @@ semantics = ["binary_eq"]
 [[semantic]]
 name = "halt"
 operation = "halt"
+operator = "execute"
 [[semantic]]
 name = "push_i32_operand"
 operation = "push_operand"
+operator = "read"
 [[semantic]]
 name = "binary_add"
 operation = "binary"

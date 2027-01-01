@@ -4,8 +4,11 @@ mkdir -p build
 # Copied specs resolve their sibling semantic-machine file from build/.
 cp specs/vm/semantic-machine.toml build/semantic-machine.toml
 python3 tools/gen-vm.py specs/vm/stack8.toml build/vm-spec.h
+python3 tools/gen-vm-assembler.py specs/vm/stack8.toml specs/vm/assembler.toml build/vm-assembler.json
 grep -q 'CGVM_CONST_I32 = 1' build/vm-spec.h
 grep -q 'CGVM_HEADER_SIZE 16u' build/vm-spec.h
+python3 tools/gen-vm-assembler.py specs/vm/stack8.toml specs/vm/assembler.toml build/vm-assembler-repeat.json
+cmp build/vm-assembler.json build/vm-assembler-repeat.json
 python3 tools/gen-vm.py specs/vm/stack8.toml build/vm-spec-repeat.h
 cmp build/vm-spec.h build/vm-spec-repeat.h
 grep -q 'struct cgvm_semantic { uint8_t operation, argument; }' build/vm-spec.h
@@ -173,9 +176,10 @@ CONST_I32 42
 DUP
 HALT
 EOF
-python3 tools/asm-vm.py specs/vm/stack8.toml build/semantic-stack.asm build/semantic-stack.cgvm
+python3 tools/asm-vm.py build/vm-assembler.json build/semantic-stack.asm build/semantic-stack.cgvm
 ${CC:-cc} -std=c11 -Wall -Wextra -Wpedantic -Werror -Ibuild src/vm.c -o build/cg-vm
-python3 tools/asm-vm.py specs/vm/stack8.toml examples/vm/add.asm build/assembled-add.cgvm
+python3 tools/asm-vm.py build/vm-assembler.json examples/vm/add.asm build/assembled-add.cgvm
+python3 tools/compile-vm.py build/vm-assembler.json examples/vm/answer.mc build/compiled-answer.cgvm
 python3 - <<'PY'
 from pathlib import Path
 import struct
@@ -191,14 +195,14 @@ done:
 Path("build/branch.asm").write_text(source)
 Path("build/invalid.asm").write_text("NOT_AN_OPCODE\n")
 PY
-python3 tools/asm-vm.py specs/vm/stack8.toml build/branch.asm build/branch.cgvm
+python3 tools/asm-vm.py build/vm-assembler.json build/branch.asm build/branch.cgvm
 cat > build/infinite.asm <<'EOF'
 .entry loop
 loop:
     JMP loop
 EOF
-python3 tools/asm-vm.py specs/vm/stack8.toml build/infinite.asm build/infinite.cgvm
-if python3 tools/asm-vm.py specs/vm/stack8.toml build/invalid.asm build/invalid.cgvm >/dev/null 2>&1; then
+python3 tools/asm-vm.py build/vm-assembler.json build/infinite.asm build/infinite.cgvm
+if python3 tools/asm-vm.py build/vm-assembler.json build/invalid.asm build/invalid.cgvm >/dev/null 2>&1; then
     echo "assembler accepted unknown instruction" >&2
     exit 1
 fi
@@ -222,13 +226,28 @@ Path("build/vm-bad-size.cgvm").write_bytes(container(bytes([0]), size=2))
 Path("build/vm-bad-entry.cgvm").write_bytes(container(bytes([0]), entry=1))
 Path("build/vm-short-header.cgvm").write_bytes(b"CGVM")
 Path("build/vm-branch-into-operand.cgvm").write_bytes(container(bytes([10,0xfe,0xff,0])))
+Path("build/compiled-expression.mc").write_text(
+    "int main() { return -2 + 3 * 4 == 10; }\n")
+Path("build/compiled-invalid.mc").write_text(
+    "int main() { return 1 + ; }\n")
+Path("build/compiled-overflow.mc").write_text(
+    "int main() { return 2147483648; }\n")
 PY
 test "$(build/cg-vm build/vm-add.cgvm)" = 42
 test "$(build/cg-vm-custom build/vm-add.cgvm)" = -4
 test "$(build/cg-vm-custom-stack build/semantic-stack.cgvm)" = ""
 test "$(build/cg-vm build/assembled-add.cgvm)" = 42
+test "$(build/cg-vm build/compiled-answer.cgvm)" = 42
 test "$(build/cg-vm build/branch.cgvm)" = 42
 test "$(build/cg-vm build/vm-local.cgvm)" = 42
+python3 tools/compile-vm.py build/vm-assembler.json build/compiled-expression.mc build/compiled-expression.cgvm
+test "$(build/cg-vm build/compiled-expression.cgvm)" = 1
+for source in build/compiled-invalid.mc build/compiled-overflow.mc; do
+    if python3 tools/compile-vm.py build/vm-assembler.json "$source" build/should-not-exist.cgvm >/dev/null 2>&1; then
+        echo "VM compiler accepted invalid source: $source" >&2
+        exit 1
+    fi
+done
 if build/cg-vm build/infinite.cgvm >/dev/null 2>&1; then
     echo "VM accepted an infinite loop beyond its fuel limit" >&2
     exit 1

@@ -13,6 +13,8 @@ struct vm {
     const uint8_t *code;
 };
 
+static uint32_t read_u32le(const uint8_t *p);
+
 static const struct cgvm_instruction *decode(uint8_t op) {
     for (size_t i = 0; i < CGVM_INSTRUCTION_COUNT; i++)
         if (cgvm_instructions[i].opcode == op) return &cgvm_instructions[i];
@@ -84,7 +86,7 @@ static int eval_semantic_program(struct vm *v, const char *program,
             values[count++] = left == right;
         } else if (n == 4 && !memcmp(begin, "halt", 4)) {
             return 2;
-        } else if (n == 17 && !memcmp(begin, "push_i32_operand", 17)) {
+        } else if (n == 16 && !memcmp(begin, "push_i32_operand", 16)) {
             if (!push(v, (int32_t)read_u32le(operand)))
                 return error(at, "stack overflow");
         } else if (n == 9 && !memcmp(begin, "duplicate", 9)) {

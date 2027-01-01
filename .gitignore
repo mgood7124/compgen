@@ -53,4 +53,8 @@ dkms.conf
 
 # debug information files
 *.dwo
-\n# CompGen generated artifacts\n/build/\n*.s\n
+# CompGen generated artifacts
+/build/
+__pycache__/
+*.py[cod]
+*.s
