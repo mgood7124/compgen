@@ -1,7 +1,14 @@
 .DEFAULT_GOAL := all
 CC ?= cc
 CPPFLAGS += -Iinclude
+PROFILE ?= debug
+ifeq ($(PROFILE),release)
+CFLAGS ?= -O2 -g0 -pipe
+else ifeq ($(PROFILE),debug)
 CFLAGS ?= -O2 -g
+else
+$(error Unsupported PROFILE '$(PROFILE)'; choose debug or release)
+endif
 CFLAGS += -std=c11 -Wall -Wextra -Wpedantic -Werror
 JSON_CFLAGS := $(shell pkg-config --cflags json-c 2>/dev/null)
 JSON_LIBS := $(shell pkg-config --libs json-c 2>/dev/null)
