@@ -254,9 +254,19 @@ if [ "${TERMUX_NATIVE_LINK_TEST:-0}" = 1 ] && [ "$(uname -m)" = aarch64 ] && [ -
   build/cg-termux --source examples/android-aarch64/hello.c --assembly build/termux-link.S --link --output build/termux-smoke
   test -x build/termux-smoke
   readelf -h build/termux-smoke >/dev/null 2>&1
+  set +e
+  build/termux-smoke
+  status=$?
+  set -e
+  test "$status" -eq 7
   build/cg-termux --link-objects --input-object build/termux-smoke.o --output build/termux-object-link
   test -x build/termux-object-link
   readelf -h build/termux-object-link >/dev/null 2>&1
+  set +e
+  build/termux-object-link
+  status=$?
+  set -e
+  test "$status" -eq 7
 fi
 echo "Termux driver smoke tests passed"
 
