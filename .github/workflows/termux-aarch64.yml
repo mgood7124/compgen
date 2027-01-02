@@ -25,6 +25,10 @@ jobs:
         compiler: [gcc, clang]
     steps:
       - uses: actions/checkout@v4
+      - name: Validate Android build profiles
+        run: |
+          bash -n scripts/android/build-termux.sh scripts/android/ndk-env.sh scripts/android/build-ndk.sh
+          bash tests/android-profile-smoke.sh
       - name: Run VM generation, validation and execution tests
         run: make clean test-vm CC=${{ matrix.compiler }}
 
