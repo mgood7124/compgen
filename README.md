@@ -38,6 +38,17 @@ int main(void) {
 
 It emits a tiny AArch64 assembly function and an initial JSON CDIR record. Its optional link mode expects an NDK clang wrapper. **That prototype is not the Termux implementation and must not be treated as satisfying the target contract.** The Termux target definition and design are being established separately.
 
+## Android build profiles
+
+For a native Termux AArch64 build, install the Termux dependencies and run:
+
+```sh
+pkg install clang make python pkg-config json-c binutils
+bash scripts/android/build-termux.sh
+```
+
+An optional, isolated NDK cross-link smoke test is available through scripts/android/ndk-env.sh and scripts/android/build-ndk.sh. It does not replace the native Termux build. See [docs/ANDROID-BUILDING.md](docs/ANDROID-BUILDING.md) for NDK host compatibility, environment isolation, and the review of the external Termux/NDK scripts.
+
 ## Definition formats
 
 - TOML: project and target configuration.
